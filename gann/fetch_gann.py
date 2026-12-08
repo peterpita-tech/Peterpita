@@ -144,6 +144,9 @@ def large(start, end, debug=False):
         # 「所有月份」那一列的全市場未沖銷部位最大
         if d not in best or oi > best[d]["oi"]:
             best[d] = {"b5": num(r[cb5]), "s5": num(r[cs5]), "oi": oi, "m": r[cm].strip()}
+    if debug:
+        codes = sorted({(r[cc].strip(), r[cc + 1].strip()) for r in rows[1:] if "臺" in r[cc + 1] or "指" in r[cc + 1]})
+        print("  [大額交易人] 指數類商品:", codes, flush=True)
     if debug and best:
         d = max(best)
         print(f"  [大額交易人] {d} 選用到期月份欄 = {best[d]['m']}", flush=True)
