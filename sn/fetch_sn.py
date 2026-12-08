@@ -147,8 +147,8 @@ def us_universe():
     import io
     import pandas as pd
     out = []
-    for url in ("https://en.wikipedia.org/wiki/List_of_S%26P_500_companies",
-                "https://en.wikipedia.org/wiki/Nasdaq-100"):
+    out += nasdaq_api()
+    for url in ("https://en.wikipedia.org/wiki/List_of_S%26P_500_companies",):
         r = _get(url)
         if r is None:
             print(f"::warning::{url} 抓取失敗", flush=True)
@@ -176,6 +176,37 @@ def us_universe():
             if re.fullmatch(r"[A-Z][A-Z0-9-]{0,6}", s):
                 out.append((s, str(n).strip()))
         print(f"[sn] {url.rsplit('/', 1)[1]} {len(tab)} 檔", flush=True)
+    return out
+
+
+def nasdaq_api():
+    """Nasdaq 官方 API:Nasdaq-100 成分股 + 三大交易所市值 100 億美元以上的股票(含台積電等 ADR)。"""
+    out = []
+    h = {**UA, "Accept": "application/json, text/plain, */*"}
+    import requests
+    try:
+        r = requests.get("https://api.nasdaq.com/api/quote/list-type/nasdaq100", headers=h, timeout=30)
+        rows = r.json()["data"]["data"]["rows"]
+        out += [(x["symbol"].strip().upper().replace("/", "-").replace(".", "-"), x.get("companyName", "").strip()) for x in rows]
+        print(f"[sn] Nasdaq-100 {len(rows)} 檔", flush=True)
+    except Exception as e:  # noqa: BLE001
+        print(f"::warning::Nasdaq-100 清單抓取失敗:{e}", flush=True)
+    n0 = len(out)
+    for ex in ("nasdaq", "nyse", "amex"):
+        try:
+            r = requests.get("https://api.nasdaq.com/api/screener/stocks?tableonly=true&limit=10000&offset=0"
+                             f"&exchange={ex}&download=true", headers=h, timeout=30)
+            for x in r.json()["data"]["rows"]:
+                s, n = (x.get("symbol") or "").strip().upper().replace("/", "-"), (x.get("name") or "").strip()
+                try:
+                    cap = float(x.get("marketCap") or 0)
+                except ValueError:
+                    cap = 0
+                if cap >= 1e10 and re.fullmatch(r"[A-Z][A-Z0-9-]{0,6}", s) and "warrant" not in n.lower():
+                    out.append((s, n))
+        except Exception as e:  # noqa: BLE001
+            print(f"::warning::Nasdaq screener({ex})抓取失敗:{e}", flush=True)
+    print(f"[sn] 美股市值 100 億美元以上 {len(out) - n0} 檔", flush=True)
     return out
 
 
