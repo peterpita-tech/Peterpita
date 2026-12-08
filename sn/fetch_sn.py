@@ -102,6 +102,16 @@ def resolve(code):
     return None
 
 
+def yahoo_name(sym):
+    """沒給名稱時用 Yahoo 的簡稱(英文)。"""
+    try:
+        import yfinance as yf
+        info = yf.Ticker(sym).info
+        return (info.get("shortName") or info.get("longName") or "").strip()
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def parse_items(text):
     out = []
     for part in re.split(r"[,,;;\n]+", text or ""):
@@ -141,16 +151,21 @@ def main():
         rm = {s.upper() for s, _ in parse_items(a.remove)}
         rows = [r for r in rows if r[0] not in rm and code_of(r[0]) not in rm]
         have = {s for s, _ in rows}
+        bad = []
         for s, n in parse_items(a.add):
             sym = resolve(s)
             if not sym:
                 print(f"::error::{s} 在 Yahoo 找不到資料,沒有加入(台股請用數字代碼,美股用英文代碼)", flush=True)
+                bad.append(s)
                 continue
+            n = n or yahoo_name(sym)
             if sym in have:
                 rows = [(x, n or y) if x == sym else (x, y) for x, y in rows]
             else:
                 rows.append((sym, n)); have.add(sym)
             print(f"[sn] 加入 {sym} {n}", flush=True)
+        if bad:
+            sys.exit(f"[sn] 找不到:{', '.join(bad)};清單沒有變更")
         write_list(rows)
 
     names = dict(rows)

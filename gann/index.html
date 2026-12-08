@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>甘乃準指標 · 小外資台指期籌碼</title>
+<style>
+  :root{
+    --bg:#0b0e14; --panel:#141925; --panel2:#1b2231; --line:#2a3346;
+    --txt:#e6ebf2; --muted:#8b97ad; --dim:#5f6b80;
+    --up:#ff4d4f; --down:#13c267; --upbg:rgba(255,77,79,.14); --downbg:rgba(19,194,103,.14);   /* 台股:紅多綠空 */
+    --accent:#4da3ff; --amber:#ffb020; --purple:#a779ff;
+    --shadow:0 8px 28px rgba(0,0,0,.35);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--txt);font-family:"Noto Sans TC","Segoe UI",-apple-system,sans-serif;line-height:1.45;padding:20px;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1380px;margin:0 auto}
+  .top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+  h1{font-size:22px;font-weight:700}
+  h1 .sub{color:var(--accent)}
+  .meta{color:var(--muted);font-size:12.5px;margin-top:3px}
+  .meta b{color:var(--txt)}
+  .links{display:flex;gap:8px;flex-wrap:wrap}
+  .switch{background:var(--panel2);border:1px solid var(--line);color:var(--muted);padding:7px 14px;border-radius:9px;font-size:13px;font-weight:600;text-decoration:none}
+  .switch:hover{border-color:var(--accent);color:var(--txt)}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:14px}
+  @media (max-width:600px){ body{padding:12px} .kpi .v{font-size:19px} .kpi{padding:10px 11px} .ph{font-size:13px} }
+  .kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;box-shadow:var(--shadow)}
+  .kpi .k{color:var(--muted);font-size:12px}
+  .kpi .v{font-size:23px;font-weight:700;margin-top:3px;font-variant-numeric:tabular-nums}
+  .kpi .d{font-size:12.5px;margin-top:2px;font-variant-numeric:tabular-nums;color:var(--muted)}
+  .kpi.hero{border-color:var(--accent)}
+  .up{color:var(--up)} .down{color:var(--down)} .flat{color:var(--muted)}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);margin-bottom:14px}
+  .ph{padding:11px 15px;border-bottom:1px solid var(--line);font-size:14px;font-weight:700;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+  .ph small{color:var(--muted);font-weight:500;font-size:12px}
+  .pb{padding:13px 15px}
+  .seg{display:inline-flex;background:var(--panel2);border:1px solid var(--line);border-radius:9px;overflow:hidden}
+  .seg button{background:none;border:none;color:var(--muted);padding:6px 12px;cursor:pointer;font-size:12.5px;font-weight:600}
+  .seg button.on{background:var(--accent);color:#06101e}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+  .legend i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:5px}
+  #chart{position:relative}
+  #chart svg{width:100%;height:auto;display:block}
+  .tip{position:absolute;pointer-events:none;background:rgba(20,25,37,.96);border:1px solid var(--line);border-radius:9px;padding:8px 10px;font-size:12px;line-height:1.6;white-space:nowrap;display:none;box-shadow:var(--shadow);font-variant-numeric:tabular-nums}
+  .tip b{color:var(--txt)}
+  .scroll{overflow-x:auto;max-height:70vh;overflow-y:auto}
+  table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+  thead th{position:sticky;top:0;background:var(--panel2);color:var(--muted);font-weight:600;font-size:12px;text-align:right;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+  thead th:first-child,tbody td:first-child{text-align:left}
+  tbody td{padding:7px 10px;border-bottom:1px solid rgba(42,51,70,.6);text-align:right;white-space:nowrap}
+  tbody tr:hover{background:rgba(77,163,255,.06)}
+  td.hl{font-weight:700}
+  .tag{display:inline-block;padding:1px 8px;border-radius:6px;font-size:12px;font-weight:600}
+  .tag.bull{background:var(--upbg);color:var(--up)} .tag.bear{background:var(--downbg);color:var(--down)} .tag.mix{background:rgba(255,176,32,.14);color:var(--amber)}
+  .note{color:var(--muted);font-size:12.5px;line-height:1.75}
+  .note b{color:var(--txt)}
+  .note code{background:var(--panel2);padding:1px 6px;border-radius:5px;color:var(--txt)}
+  .err{color:var(--up);padding:20px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div>
+      <h1><span class="sub">甘乃準</span>指標 · 小外資台指期籌碼</h1>
+      <div class="meta" id="meta">載入中 …</div>
+    </div>
+    <div class="links">
+      <a class="switch" href="https://peterpita-tech.github.io/Peterpita/tw/">🇹🇼 籌碼掃描</a>
+      <a class="switch" href="https://peterpita-tech.github.io/Peterpita/strategies/">📈 策略選股</a>
+      <a class="switch" href="https://peterpita-tech.github.io/Peterpita/sn/">📊 SN 走勢圖</a>
+    </div>
+  </div>
+
+  <div class="kpis" id="kpis"></div>
+
+  <div class="panel">
+    <div class="ph">
+      <span>加權指數 vs 大小外資淨未平倉 <small>（口，大台等值）</small></span>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <div class="legend">
+          <span><i style="background:#e6ebf2"></i>加權指數</span>
+          <span><i style="background:var(--up)"></i><i style="background:var(--down);margin-left:-5px"></i>小外資（甘乃準）</span>
+          <span><i style="background:var(--accent)"></i>大外資</span>
+          <span><i style="background:var(--amber)"></i>外資合計</span>
+        </div>
+        <div class="seg" id="range">
+          <button data-n="60">3月</button><button data-n="120" class="on">6月</button><button data-n="250">1年</button><button data-n="0">全部</button>
+        </div>
+      </div>
+    </div>
+    <div class="pb"><div id="chart"><div class="tip" id="tip"></div></div></div>
+  </div>
+
+  <div class="panel">
+    <div class="ph"><span>每日明細</span><small>增減 = 與前一交易日相比</small></div>
+    <div class="scroll"><table id="tbl"></table></div>
+  </div>
+
+  <div class="panel">
+    <div class="ph"><span>計算方式與解讀</span></div>
+    <div class="pb note">
+      <p><b>資料來源：</b>期交所「三大法人－區分各期貨契約」與「大額交易人未沖銷部位」（臺股期貨，所有月份），每個交易日約 15:00～16:30 公布；本頁 16:40、18:40 自動更新。加權指數取自 Yahoo Finance。</p>
+      <p style="margin-top:6px"><b>單位：</b>大台等值口數＝臺股期貨 ＋ 小型臺指 ÷ 4 ＋ 微型臺指 ÷ 20（與期交所大額交易人「臺股期貨」的計算口徑相同）。</p>
+      <p style="margin-top:6px"><b>公式：</b><code>大外資 ＝ 前五大特定法人淨部位（買方 − 賣方）− 投信淨部位</code>　<code>小外資（甘乃準）＝ 外資淨部位 − 大外資</code></p>
+      <p style="margin-top:6px"><b>解讀：</b>大外資多為大型外資機構的現貨避險、套利部位，方向變動慢，看中期趨勢；小外資偏避險基金、短線資金，進出敏捷，看短線多空轉折。大小外資同向加碼時籌碼共識高，通常對應較強的波段力道。</p>
+      <p style="margin-top:6px"><b>限制：</b>期交所不公開大額交易人名單，「前五大特定法人」每天可能是不同機構，多方與空方前五大也常是不同批人；若空方前五大混入壽險避險或本土券商造市單，推算出的大外資 / 小外資會有雜訊。本指標為市場慣用的估算框架，僅供參考，請搭配現貨買賣超與技術面判讀。</p>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const fmt = v => v==null || isNaN(v) ? "-" : Math.round(v).toLocaleString("en-US");
+const sgn = v => v==null || isNaN(v) ? "-" : (v>0?"+":"") + Math.round(v).toLocaleString("en-US");
+const cls = v => v>0 ? "up" : v<0 ? "down" : "flat";
+let ROWS = [], RANGE = 120;
+
+function derive(raw){
+  return raw.map((r,i)=>{
+    const l5 = r.b5 - r.s5, big = l5 - r.it, small = r.fi - big;
+    return {...r, l5, big, small};
+  }).map((r,i,a)=>{
+    const p = a[i-1];
+    return {...r, dSmall: p ? r.small - p.small : null, dBig: p ? r.big - p.big : null, dFi: p ? r.fi - p.fi : null,
+      dIdx: p && r.twii!=null && p.twii!=null ? r.twii - p.twii : null};
+  });
+}
+function stance(r){
+  if(r.small>0 && r.big>0) return ["bull","同向偏多"];
+  if(r.small<0 && r.big<0) return ["bear","同向偏空"];
+  return ["mix", r.small>0 ? "小多大空" : "小空大多"];
+}
+function kpis(){
+  const r = ROWS[ROWS.length-1], [c,t] = stance(r);
+  // 小外資連續增減天數
+  let streak = 0; for(let i=ROWS.length-1;i>0;i--){ const d = ROWS[i].dSmall; if(!d) break; if(streak===0) streak = Math.sign(d); else if(Math.sign(d)!==Math.sign(streak)) break; else streak += Math.sign(d); }
+  const box = (k,v,d,extra="") => `<div class="kpi ${extra}"><div class="k">${k}</div><div class="v ${cls(v)}">${sgn(v)}</div><div class="d">${d}</div></div>`;
+  $("kpis").innerHTML =
+    box("小外資（甘乃準）", r.small, `日增減 <span class="${cls(r.dSmall)}">${sgn(r.dSmall)}</span>　${streak ? `連${streak>0?"增":"減"} ${Math.abs(streak)} 天` : ""}`, "hero") +
+    box("大外資", r.big, `日增減 <span class="${cls(r.dBig)}">${sgn(r.dBig)}</span>`) +
+    box("外資合計", r.fi, `日增減 <span class="${cls(r.dFi)}">${sgn(r.dFi)}</span>`) +
+    box("投信", r.it, "多為槓反 ETF 被動部位") +
+    box("前五大特定法人淨", r.l5, `買 ${fmt(r.b5)} / 賣 ${fmt(r.s5)}`) +
+    `<div class="kpi"><div class="k">大小外資方向</div><div class="v"><span class="tag ${c}" style="font-size:18px">${t}</span></div><div class="d">加權 ${r.twii!=null ? r.twii.toLocaleString("en-US",{maximumFractionDigits:0}) : "-"} <span class="${cls(r.dIdx)}">${r.dIdx!=null ? (r.dIdx>0?"+":"")+r.dIdx.toFixed(0) : ""}</span></div></div>`;
+}
+function niceTicks(lo, hi, n){
+  const raw = (hi-lo)/n, p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw/p;
+  const st = (f<=1?1:f<=2?2:f<=2.5?2.5:f<=5?5:10)*p, out = [];
+  for(let v=Math.ceil(lo/st)*st; v<=hi+1e-9; v+=st) out.push(v);
+  return out;
+}
+function chart(){
+  const rows = RANGE ? ROWS.slice(-RANGE) : ROWS, n = rows.length;
+  const W = 1300, H = 560, L = 70, R = 70, T = 14, mid = 250, gap = 26, B = 40;
+  const pw = W-L-R, X = i => L + (i+0.5)/n*pw, bw = Math.max(1, pw/n*0.7);
+  // 上:加權指數
+  const ix = rows.map(r=>r.twii).filter(v=>v!=null);
+  const imin = Math.min(...ix), imax = Math.max(...ix), ipad = (imax-imin)*0.06 || 1;
+  const IY = v => T + (1 - (v-(imin-ipad))/((imax+ipad)-(imin-ipad))) * (mid-T);
+  // 下:口數
+  const lo = Math.min(0, ...rows.flatMap(r=>[r.small,r.big,r.fi])), hi = Math.max(0, ...rows.flatMap(r=>[r.small,r.big,r.fi]));
+  const pad = (hi-lo)*0.06, y0 = mid+gap, y1 = H-B;
+  const VY = v => y0 + (1 - (v-(lo-pad))/((hi+pad)-(lo-pad))) * (y1-y0);
+  const o = [`<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="Noto Sans TC,Segoe UI,sans-serif">`];
+  for(const v of niceTicks(imin-ipad, imax+ipad, 5)){ o.push(`<line x1="${L}" x2="${W-R}" y1="${IY(v)}" y2="${IY(v)}" stroke="#222a3a"/><text x="${L-8}" y="${IY(v)+4}" fill="#8b97ad" font-size="12" text-anchor="end">${v.toLocaleString("en-US")}</text>`); }
+  for(const v of niceTicks(lo-pad, hi+pad, 6)){ o.push(`<line x1="${L}" x2="${W-R}" y1="${VY(v)}" y2="${VY(v)}" stroke="${v===0?"#3a4560":"#222a3a"}"/><text x="${W-R+8}" y="${VY(v)+4}" fill="#8b97ad" font-size="12">${(v/1000).toLocaleString("en-US")}k</text>`); }
+  // x 月份標籤
+  let lastM = "";
+  rows.forEach((r,i)=>{ const m = r.d.slice(0,7); if(m!==lastM){ lastM = m; const step = n>300 ? 3 : n>130 ? 2 : 1; if(+m.slice(5)%step===0 || n<=130){ o.push(`<line x1="${X(i)}" x2="${X(i)}" y1="${T}" y2="${y1}" stroke="#1c2332"/><text x="${X(i)}" y="${H-16}" fill="#8b97ad" font-size="12" text-anchor="middle">${m.slice(2).replace("-","/")}</text>`); } } });
+  // 小外資柱
+  rows.forEach((r,i)=>{ const y = VY(Math.max(r.small,0)), h = Math.abs(VY(r.small)-VY(0)); o.push(`<rect x="${X(i)-bw/2}" y="${y}" width="${bw}" height="${Math.max(h,0.5)}" fill="${r.small>=0?"#ff4d4f":"#13c267"}" opacity=".85"/>`); });
+  const line = (f, c, w, Y) => { let d=""; rows.forEach((r,i)=>{ const v=f(r); if(v==null) return; d += (d?"L":"M")+X(i).toFixed(1)+","+Y(v).toFixed(1); }); return `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linejoin="round"/>`; };
+  o.push(line(r=>r.big, "#4da3ff", 2, VY), line(r=>r.fi, "#ffb020", 1.6, VY));
+  o.push(line(r=>r.twii, "#e6ebf2", 1.8, IY));
+  o.push(`<text x="${L}" y="${T+12}" fill="#8b97ad" font-size="12">加權指數</text><text x="${L}" y="${y0+12}" fill="#8b97ad" font-size="12">淨未平倉（千口）</text>`);
+  o.push(`<line id="cross" x1="0" x2="0" y1="${T}" y2="${y1}" stroke="#4da3ff" stroke-dasharray="3,3" visibility="hidden"/>`);
+  o.push(`<rect id="hit" x="${L}" y="${T}" width="${pw}" height="${y1-T}" fill="transparent"/></svg>`);
+  const box = $("chart"); box.querySelector("svg")?.remove(); box.insertAdjacentHTML("afterbegin", o.join(""));
+  const svg = box.querySelector("svg"), tip = $("tip"), cross = svg.querySelector("#cross");
+  const move = ev => {
+    const pt = svg.createSVGPoint(); const e = ev.touches ? ev.touches[0] : ev; pt.x = e.clientX; pt.y = e.clientY;
+    const p = pt.matrixTransform(svg.getScreenCTM().inverse());
+    const i = Math.max(0, Math.min(n-1, Math.floor((p.x-L)/pw*n))), r = rows[i];
+    cross.setAttribute("x1", X(i)); cross.setAttribute("x2", X(i)); cross.setAttribute("visibility","visible");
+    const [c,t] = stance(r);
+    tip.innerHTML = `<b>${r.d}</b>　<span class="tag ${c}">${t}</span><br>加權 <b>${r.twii!=null?r.twii.toLocaleString("en-US",{maximumFractionDigits:0}):"-"}</b> <span class="${cls(r.dIdx)}">${r.dIdx!=null?(r.dIdx>0?"+":"")+r.dIdx.toFixed(0):""}</span><br>
+      小外資 <b class="${cls(r.small)}">${sgn(r.small)}</b>（<span class="${cls(r.dSmall)}">${sgn(r.dSmall)}</span>）<br>
+      大外資 <b class="${cls(r.big)}">${sgn(r.big)}</b>（<span class="${cls(r.dBig)}">${sgn(r.dBig)}</span>）<br>
+      外資合計 ${sgn(r.fi)}　投信 ${sgn(r.it)}<br>五大特法淨 ${sgn(r.l5)}`;
+    const bx = box.getBoundingClientRect(), x = e.clientX - bx.left, y = e.clientY - bx.top;
+    tip.style.display = "block";
+    tip.style.left = (x > bx.width/2 ? x - tip.offsetWidth - 14 : x + 14) + "px";
+    tip.style.top = Math.max(0, y - tip.offsetHeight/2) + "px";
+  };
+  svg.addEventListener("mousemove", move); svg.addEventListener("touchmove", move, {passive:true});
+  svg.addEventListener("mouseleave", ()=>{ tip.style.display="none"; cross.setAttribute("visibility","hidden"); });
+}
+function table(){
+  const rows = ROWS.slice(-60).reverse();
+  $("tbl").innerHTML = `<thead><tr><th>日期</th><th>加權指數</th><th>漲跌</th><th>外資淨</th><th>投信淨</th><th>五大特法淨</th><th>大外資</th><th>大外資增減</th><th>小外資（甘乃準）</th><th>小外資增減</th><th>方向</th></tr></thead><tbody>` +
+    rows.map(r=>{ const [c,t] = stance(r); return `<tr><td>${r.d}</td><td>${r.twii!=null?r.twii.toLocaleString("en-US",{maximumFractionDigits:0}):"-"}</td>
+      <td class="${cls(r.dIdx)}">${r.dIdx!=null?(r.dIdx>0?"+":"")+r.dIdx.toFixed(0):"-"}</td>
+      <td class="${cls(r.fi)}">${sgn(r.fi)}</td><td class="${cls(r.it)}">${sgn(r.it)}</td><td class="${cls(r.l5)}">${sgn(r.l5)}</td>
+      <td class="${cls(r.big)}">${sgn(r.big)}</td><td class="${cls(r.dBig)}">${sgn(r.dBig)}</td>
+      <td class="hl ${cls(r.small)}">${sgn(r.small)}</td><td class="hl ${cls(r.dSmall)}">${sgn(r.dSmall)}</td>
+      <td><span class="tag ${c}">${t}</span></td></tr>`; }).join("") + `</tbody>`;
+}
+(async function(){
+  try{
+    const j = await (await fetch("data.json?t=" + Date.now(), {cache:"no-store"})).json();
+    ROWS = derive(j.rows);
+    if(!ROWS.length) throw new Error("沒有資料");
+    $("meta").innerHTML = `最新交易日 <b>${ROWS[ROWS.length-1].d}</b>　·　共 ${ROWS.length} 個交易日　·　更新於 ${j.updated}（台灣時間）`;
+    kpis(); chart(); table();
+    document.querySelectorAll("#range button").forEach(b=>b.onclick=()=>{ document.querySelectorAll("#range button").forEach(x=>x.classList.toggle("on",x===b)); RANGE = +b.dataset.n; chart(); });
+  }catch(e){ $("meta").innerHTML = `<span class="err">資料讀取失敗：${e.message}</span>`; }
+})();
+</script>
+</body>
+</html>

@@ -1,6 +1,7 @@
 name: SN 新增標的
+run-name: "SN 新增標的 ${{ inputs.add }}${{ inputs.remove && format(' / 移除 {0}', inputs.remove) || '' }}"
 
-# 在 Actions 頁面按「Run workflow」輸入代碼 → 驗證有資料 → 寫進 sn/tickers.csv → 觸發網站發布(會重抓 SN 股價)。
+# SN 網頁的標的欄位打新代碼時會自動觸發本流程;也可以在 Actions 頁面按「Run workflow」輸入代碼 → 驗證有資料 → 寫進 sn/tickers.csv → 觸發網站發布(會重抓 SN 股價)。
 # 也可以直接在 GitHub 上編輯 sn/tickers.csv,存檔後網站會自動更新。
 on:
   workflow_dispatch:
