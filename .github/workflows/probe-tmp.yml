@@ -9,18 +9,8 @@ jobs:
       - run: pip install requests pandas lxml yfinance >/dev/null
       - shell: python
         run: |
-          import requests, re, json, io, pandas as pd, yfinance as yf
+          import requests
           UA={"User-Agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36"}
-          for u in ["https://stockanalysis.com/stocks/crwv/forecast/","https://stockanalysis.com/stocks/nvda/forecast/"]:
-              r=requests.get(u,headers=UA,timeout=30); print(u,r.status_code,len(r.text))
-              try:
-                  for t in pd.read_html(io.StringIO(r.text)): print(t.head(12).to_string()[:1500]); print('---')
-              except Exception as e: print('read_html',e)
-              for k in ["epsThis","eps\":","revenue\":","estimates","\"annual\""]:
-                  i=r.text.find(k); print(k,i, r.text[i-200:i+600].replace("\n"," ") if i>0 else "")
-          r=requests.get("https://translate.googleapis.com/translate_a/single",params={"client":"gtx","sl":"auto","tl":"zh-TW","dt":"t","q":"CoreWeave Prices $3 Billion Equity Offering At A 25% Premium"},headers=UA,timeout=20)
-          print("translate",r.status_code,r.text[:300])
-          t=yf.Ticker("NVDA")
-          for a in ["eps_trend","growth_estimates","earnings_estimate"]:
-              try: print(a, getattr(t,a).to_string()[:800])
-              except Exception as e: print(a,e)
+          r=requests.get("https://stockanalysis.com/stocks/nvda/forecast/",headers=UA,timeout=30)
+          i=r.text.find("table:{annual:"); print(r.text[i:i+4000])
+          r=requests.get("https://stockanalysis.com/quote/tpe/2330/forecast/",headers=UA,timeout=30); print("TW",r.status_code); i=r.text.find("table:{annual:"); print(r.text[i:i+1500])
