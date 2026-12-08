@@ -1,0 +1,93 @@
+name: 個股分析資料
+
+# 抓個股價量、基本面、分析師預估、同業與新聞 → 存 cache → 觸發網站發布(只發布)。
+# 網頁上打清單沒有的代碼時,會用 workflow_dispatch 帶 add 參數觸發,只抓那幾檔併入。
+on:
+  schedule:
+    - cron: "50 21 * * 1-5"   # 台灣 05:50(美股收盤後)
+    - cron: "50 7 * * 1-5"    # 台灣 15:50(台股收盤後)
+  workflow_dispatch:
+    inputs:
+      add:
+        description: "新增標的(例:CRWV, 2603 長榮)"
+        required: false
+        default: ""
+      only:
+        description: "只重抓這幾檔"
+        required: false
+        default: ""
+      dump:
+        description: "除錯:把某檔 JSON 印到 log"
+        required: false
+        default: ""
+  push:
+    paths:
+      - "stock/fetch_stock.py"
+      - "stock/tickers.csv"
+      - ".github/workflows/stock.yml"
+
+run-name: "個股分析資料 ${{ inputs.add }}${{ inputs.only }}"
+
+permissions:
+  contents: write         # 新增標的時寫回 tickers.csv
+  actions: write          # 觸發網站發布流程
+
+concurrency:
+  group: stock
+  cancel-in-progress: false
+
+env:
+  SITE: https://peterpita-tech.github.io/Peterpita
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: stock/requirements.txt
+
+      - run: pip install -r stock/requirements.txt
+
+      - name: 取得上一版資料
+        uses: actions/cache/restore@v4
+        with:
+          path: stock/data
+          key: stock-out-${{ github.run_id }}
+          restore-keys: stock-out-
+
+      - name: 抓資料
+        working-directory: stock
+        env:
+          ADD: ${{ inputs.add }}
+          ONLY: ${{ inputs.only }}
+          DUMP: ${{ inputs.dump }}
+        run: |
+          if [ -n "$ADD" ]; then python fetch_stock.py --add "$ADD" --prev "$SITE/stock/" --dump "$DUMP"
+          elif [ -n "$ONLY" ]; then python fetch_stock.py --only "$ONLY" --prev "$SITE/stock/" --dump "$DUMP"
+          else python fetch_stock.py --dump "$DUMP"; fi
+
+      - name: 寫回標的清單
+        if: inputs.add != ''
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add stock/tickers.csv
+          git diff --cached --quiet || { git commit -m "個股分析:新增 ${{ inputs.add }}" && git push; }
+
+      - name: 保存資料
+        uses: actions/cache/save@v4
+        with:
+          path: stock/data
+          key: stock-out-${{ github.run_id }}
+
+      - name: 觸發網站發布
+        if: github.ref_name == github.event.repository.default_branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run zsigma-us.yml --ref "${{ github.ref_name }}" -f markets=none
