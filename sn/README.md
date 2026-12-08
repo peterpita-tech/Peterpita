@@ -12,8 +12,10 @@
 
 ## 新增 / 移除標的
 
-1. **Actions → SN 新增標的 → Run workflow**,輸入 `6488 環球晶, AAPL 蘋果`(台股打數字即可,會自動判斷上市 / 上櫃;Yahoo 查無資料的代碼不會加入)。約 2~3 分鐘後網頁更新。
-2. 或直接在 GitHub 編輯 `tickers.csv` 存檔,網站會自動重新發布。
+1. **在網頁的標的欄位直接打代碼**(美股 `NVDA`、台股 `2603`,也可打 `2603 長榮` 連名稱一起)。清單裡沒有的代碼會出現「＋ 新增並抓股價」,按下後網頁會觸發 `sn.yml`,約 2~4 分鐘自動帶入。
+   第一次使用要在頁面「⚙ 新增標的設定」貼一組 GitHub fine-grained 權杖(只限本 repo、權限只開 **Actions: Read and write**),權杖只存在該瀏覽器的 localStorage,只送往 api.github.com。
+2. 或 **Actions → SN 新增標的 → Run workflow**,輸入 `6488 環球晶, AAPL 蘋果`(台股打數字即可,會自動判斷上市 / 上櫃;Yahoo 查無資料的代碼不會加入,流程會顯示失敗)。
+3. 或直接在 GitHub 編輯 `tickers.csv` 存檔,網站會自動重新發布。
 
 ## 本機執行
 
