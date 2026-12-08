@@ -155,6 +155,7 @@
   .vt td,.vt th{text-align:center} .vt td:first-child{text-align:left}
   .vt td small,.vt th small{color:var(--mute);font-weight:500}
   .vt .mid{color:var(--gold2);font-weight:700;border-bottom:2px solid var(--gold2)}
+  .vt tr.base td{background:rgba(217,181,107,.06)}
   .vt td{font-size:15px}
   .steps{font-size:13.5px;line-height:1.95;margin-top:12px}
   .steps b{color:var(--hi)}
@@ -535,16 +536,25 @@ const muls = s => String(s).split(/[,，\s]+/).map(Number).filter(x=>x>0).slice(
 // ------------------------------------------------------------------ 四種估值法
 function consensus(d){ const t = d.targets || {}, rc = d.rec || {}, tot = Object.values(rc).reduce((s,x)=>s+x,0); return {t, tot, buy: tot ? ((rc.strongBuy||0)+(rc.buy||0))/tot : null}; }
 const cellP = v => v==null || isNaN(v) ? "-" : v<0 ? "&lt;0" : px(v);
+const fmtM = x => x<5 ? (+x.toFixed(2)).toString() : x<20 ? (+x.toFixed(1)).toString() : fx(x,0);
+// 情境區間:基本 = 低~高,樂觀往上延伸 0.75 個區間寬,悲觀往下延伸 1 個區間寬(同一個基準值,三個價位為 較低・中性・較高)
+function bandRows(base, mul, unit="倍"){
+  const [lo,mid,hi] = mul.length>=3 ? mul : mul.length===2 ? [mul[0],(mul[0]+mul[1])/2,mul[1]] : [mul[0]*0.8, mul[0], mul[0]*1.2];
+  const w = (hi-lo) || lo*0.3, r = x => +(x<5 ? x.toFixed(2) : x<20 ? x.toFixed(1) : Math.round(x));
+  const oh = r(hi+0.75*w), pl = r(Math.max(lo-w, lo*0.4)), lab = (a,b) => `${fmtM(a)}–${fmtM(b)} ${unit}`;
+  return [["樂觀", lab(hi,oh), base, [hi, r((hi+oh)/2), oh]], ["基本", lab(lo,hi), base, [lo, mid, hi]], ["悲觀", lab(pl,lo), base, [pl, r((pl+lo)/2), lo]]];
+}
 function peVal(){
   const d = D, s = ST.pe, ys = estYears(d, s.g3), Y = ys[s.year] || {}, E = +s.eps, P = d.price, G = GROUPS[s.group];
-  const mul = muls(s.mul), sc = (+s.sc||0)/100, mid = Math.floor(mul.length/2);
+  const mul = muls(s.mul), mid = Math.floor(mul.length/2);
   const lab = ylab(Y), cur = E>0 ? P/E : null;
   const base = ys.find(x=>x.eps>0), last = [...ys].reverse().find(x=>x.eps>0);
   const cagr = base && last && last!==base ? Math.pow(last.eps/base.eps, 1/(last.y-base.y)) - 1 : null;
   const peg = cur && cagr>0 ? cur/(cagr*100) : null;
   const pos = cur==null || G.lo==null ? null : cur < G.lo ? "低於" : cur > G.hi ? "高於" : cur < G.lo + (G.hi-G.lo)/3 ? "位於區間下緣" : cur > G.hi - (G.hi-G.lo)/3 ? "位於區間上緣" : "位於區間中段";
-  const rows = [["樂觀", `EPS 上修 ${Math.round(sc*100)}%`, E*(1+sc)], ["基本", Y.kind==="推估" ? "推估值" : Y.kind==="實際" ? "實際值" : Y.kind==="近四季" ? "近四季實際" : `市場共識${Y.n ? `（${Y.n} 位）` : ""}`, E], ["悲觀", `EPS 下修 ${Math.round(sc*100)}%`, E*(1-sc)]];
-  if(d.peerMed.fpe) rows.push(["同業中位數", `本益比 ${fx(d.peerMed.fpe,1)} 倍`, E, d.peerMed.fpe]);
+  const basis = `${lab} EPS ${fx(E,2)}（${Y.kind==="推估" ? "推估值" : Y.kind==="實際" ? "實際值" : Y.kind==="近四季" ? "近四季實際" : `市場共識${Y.n ? ` ${Y.n} 位` : ""}`}）`;
+  const rows = bandRows(E, mul);
+  if(d.peerMed.fpe) rows.push(["同業中位數", `${fx(d.peerMed.fpe,1)} 倍`, E, [d.peerMed.fpe]]);
   const m = mul[mid] || 20, ps = E>0 ? E*m : null;
   const steps = `① 每股價值 ＝ ${lab} EPS ${fx(E,2)} × ${m} 倍（${esc(gName(s.group))}區間中值）＝ <b class="gold">${cellP(ps)} ${d.unit}</b><br>
     ② 現價回推：${px(P)} ÷ ${fx(E,2)} ＝ 前瞻本益比約 <b>${cur==null?"-":fx(cur,1)}</b> 倍${pos ? `，${pos}${pos.startsWith("位於")?"":"合理區間"} ${G.lo}–${G.hi} 倍` : ""}<br>
@@ -554,16 +564,16 @@ function peVal(){
   if(G.na) note += `<br>⚠ 新藥研發期多處虧損，本益比不適用。`;
   if(!(E>0)) note += `<br>⚠ 這個年度 EPS 為負或無資料，本益比法不適用，可改看其他年度或其他估值法。`;
   const hint = `${esc(G.n)}：${esc(G.drv)}；輔助指標 ${esc(G.aux)}`;
-  return {key:"pe", ok: E>0, lab, baseName:"EPS", fmtBase: v=>fx(v,2), rows, cols: mul.map(x=>({v:x, l:x+"x"})), mid, imp:(e,mm)=>e*mm, cur, curName:"前瞻本益比", curFmt: v=>fx(v,1)+" 倍",
+  return {key:"pe", ok: E>0, lab, baseName:"EPS", basis, mName:"本益比", rows, mid, imp:(e,mm)=>e*mm, cur, curName:"前瞻本益比", curFmt: v=>fx(v,1)+" 倍",
           steps, note, hint, pos, G, peg, cagr, ps, m, E, P, ys};
 }
 function evVal(){
   const d = D, s = ST.ev, E = (+s.ebit||0)*1e8, ND = (+s.nd||0)*1e8, S = (+s.sh||0)*1e8, P = d.price;
-  const mul = muls(s.mul), sc = (+s.sc||0)/100, mid = Math.floor(mul.length/2);
+  const mul = muls(s.mul), mid = Math.floor(mul.length/2);
   const bl = (s.bases.find(b=>b[0]===s.base)||["",""])[1], lab = bl.replace(/\s*(營收共識.*|EBIT.*)$/,"").replace(/自訂/,"自訂");
   const imp = (e, m) => S ? (e*m - ND)/S : null, cur = E>0 && S ? (P*S + ND)/E : null, peer = d.peerMed.evEbit;
-  const rows = [["樂觀", `EBIT 上修 ${Math.round(sc*100)}%`, E*(1+sc)], ["基本", s.base==="+1y"||s.base==="0y" ? "營收共識 × 營益率" : "實際值", E], ["悲觀", `EBIT 下修 ${Math.round(sc*100)}%`, E*(1-sc)]];
-  if(peer) rows.push(["同業中位數", `EV／EBIT ${fx(peer,1)} 倍`, E, peer]);
+  const rows = bandRows(E, mul), basis = `${lab} EBIT ${yi(E)} 億${d.unit}（${s.base==="+1y"||s.base==="0y" ? "營收共識 × 營益率" : "實際值"}）、淨負債 ${yi(ND)} 億`;
+  if(peer) rows.push(["同業中位數", `${fx(peer,1)} 倍`, E, [peer]]);
   const m = mul[mid] || 15, eq = E*m - ND, ps = E>0 && S ? eq/S : null;
   const steps = `① 企業價值 ＝ ${esc(lab)} EBIT ${yi(E)} 億 × ${m} 倍 ＝ ${yi(E*m)} 億${d.unit}<br>
     ② 股權價值 ＝ ${yi(E*m)} 億 − 淨負債 ${yi(ND)} 億 ＝ ${yi(eq)} 億${d.unit}<br>
@@ -571,7 +581,7 @@ function evVal(){
     ④ 現價回推：（市值 ${yi(P*S)} 億 ＋ 淨負債 ${yi(ND)} 億）÷ ${yi(E)} 億 ＝ 約 <b>${cur==null?"-":fx(cur,1)}</b> 倍`;
   const pOpm = d.peerMed.opm, curOpm = (+s.opm||0)/100;
   const hint = `營益率來源：${s.osrc}。` + ((s.base==="+1y"||s.base==="0y") && pOpm && Math.abs(pOpm-curOpm)>0.02 ? ` 可換成 <a href="#" data-opm="${(pOpm*100).toFixed(1)}">同業中位數 ${pc(pOpm)}</a>${d.ttmOpm>0 ? ` · <a href="#" data-opm="${(d.ttmOpm*100).toFixed(1)}">近四季 ${pc(d.ttmOpm)}</a>` : ""}` : "") + " 倍數預設為同業中位數 ±20%。";
-  return {key:"ev", ok: E>0 && S>0, lab, baseName:"EBIT", fmtBase: v=>yi(v)+" 億", rows, cols: mul.map(x=>({v:x, l:x+"x"})), mid, imp, cur, curName:"EV／EBIT", curFmt: v=>fx(v,1)+" 倍",
+  return {key:"ev", ok: E>0 && S>0, lab, baseName:"EBIT", basis, mName:"EV／EBIT", rows, mid, imp, cur, curName:"EV／EBIT", curFmt: v=>fx(v,1)+" 倍",
           steps, note:"", hint, peer, E, ND, S, P, ps, m};
 }
 function dcfCore(F, g, gT, w, ND, S){
@@ -585,7 +595,7 @@ function dcfVal(){
   const d = D, s = ST.dcf, F = (+s.fcf||0)*1e8, g = (+s.g||0)/100, gT = (+s.gT||0)/100, w = (+s.wacc||0)/100, ND = (+s.nd||0)*1e8, S = (+s.sh||0)*1e8, P = d.price;
   const r = dcfCore(F, g, gT, w, ND, S);
   const ws = [w-0.01, w, w+0.01];
-  const rows = [["樂觀", `成長率 +5 個百分點`, g+0.05], ["基本", `前 5 年年增 ${pc(g,1)}`, g], ["悲觀", `成長率 −5 個百分點`, Math.max(gT, g-0.05)]];
+  const rows = [["樂觀", `年增 ${pc(g+0.05,0)}`, g+0.05, ws.slice().reverse()], ["基本", `年增 ${pc(g,0)}`, g, ws.slice().reverse()], ["悲觀", `年增 ${pc(Math.max(gT, g-0.05),0)}`, Math.max(gT, g-0.05), ws.slice().reverse()]];
   const imp = (gg, ww) => dcfCore(F, gg, gT, ww, ND, S)?.ps ?? null;
   // 現價隱含成長率(二分法)
   let ig = null;
@@ -597,30 +607,30 @@ function dcfVal(){
     ④ 每股價值 ＝ ${yi(r.eq)} 億 ÷ ${fx(S/1e8,2)} 億股 ＝ <b class="gold">${cellP(r.ps)} ${d.unit}</b>；現價隱含前 5 年成長率約 <b>${ig==null?"-":pc(ig,1)}</b>` :
     `基準現金流為負或無資料，DCF 不適用；可改用「${(s.srcs.find(x=>x[0]==="ni")||[])[1] || "自訂"}」或自行輸入現金流。`;
   const note = `WACC ＝ 股權成本 ${pc(d.coe,1)}（無風險利率 ${pc(d.rf,1)} ＋ Beta ${fx(clamp(d.quote.beta ?? 1,0.6,2.2),2)} × 風險溢酬 ${d.mkt==="台股"?"6%":"5%"}）與稅後負債成本依市值、負債加權。表格欄位為 WACC ±1 個百分點的敏感度。`;
-  return {key:"dcf", ok: !!r && r.ps>0, lab:"DCF", baseName:"前 5 年成長率", fmtBase: v=>pc(v,1), rows, cols: ws.map(x=>({v:x, l:"WACC "+pc(x,1)})), mid:1, imp, cur: ig, curName:"現價隱含成長率", curFmt: v=>pc(v,1),
+  return {key:"dcf", ok: !!r && r.ps>0, lab:"DCF", baseName:"自由現金流", basis:`自由現金流 ${yi(F)} 億${d.unit}、WACC ${pc(ws[2],1)}～${pc(ws[0],1)}`, mName:"前 5 年成長率", rows, mid:1, imp, cur: ig, curName:"現價隱含成長率", curFmt: v=>pc(v,1),
           steps, note, hint:"成長率預設為 EPS 共識年複合成長率（限 2%～25%）；可直接改。", F, g, w, gT, ND, S, P, ps: r?.ps ?? null, r};
 }
 function pbVal(){
-  const d = D, s = ST.pb, B = +s.bv, P = d.price, mul = muls(s.mul), sc = (+s.sc||0)/100, mid = Math.floor(mul.length/2);
+  const d = D, s = ST.pb, B = +s.bv, P = d.price, mul = muls(s.mul), mid = Math.floor(mul.length/2);
   const roe = s.roe==="" ? null : +s.roe/100, coe = (+s.coe||0)/100, gT = d.gT;
   const jpb = roe!=null && roe>gT && coe>gT ? clamp((roe-gT)/(coe-gT), 0.3, 15) : null;
-  const rows = [["樂觀", `淨值重估 +${Math.round(sc*100)}%`, B*(1+sc)], ["基本", `每股淨值（${d.bs?.asOf || "最近一季"}）`, B], ["悲觀", `淨值折價 −${Math.round(sc*100)}%`, B*(1-sc)]];
-  if(jpb) rows.push(["ROE 合理 P/B", `（ROE − g）÷（股權成本 − g）＝ ${fx(jpb,2)} 倍`, B, jpb]);
+  const rows = bandRows(B, mul), basis = `每股淨值 ${fx(B,2)}（${d.bs?.asOf || "最近一季"}）`;
+  if(jpb) rows.push(["ROE 合理 P/B", `${fx(jpb,2)} 倍`, B, [jpb]]);
   const cur = B>0 ? P/B : null, m = mul[mid] || 1.5, ps = B>0 ? B*m : null, G = GROUPS[d.group] || {};
   const steps = B>0 ? `① 每股淨值 ＝ 股東權益 ${yi(d.bs?.equity)} 億 ÷ ${fx(d.shares/1e8,2)} 億股 ＝ ${fx(B,2)} ${d.unit}<br>
     ② 每股價值 ＝ ${fx(B,2)} × ${m} 倍 ＝ <b class="gold">${cellP(ps)} ${d.unit}</b><br>
     ③ 現價回推：${px(P)} ÷ ${fx(B,2)} ＝ 股價淨值比約 <b>${cur==null?"-":fx(cur,2)}</b> 倍${jpb ? `；以 ROE ${pc(roe,1)}、股權成本 ${pc(coe,1)}、長期成長 ${pc(gT,1)} 推算合理 P/B 約 <b>${fx(jpb,2)}</b> 倍` : ""}` :
     "股東權益為負或無資料，資產法不適用。";
   const note = G.pb ? `${esc(G.n)}常以 P/B 定錨，倍數預設為族群常見區間 ${G.pb.join("–")} 倍。` : `倍數預設為 ROE 推算的合理 P/B ±25%。輕資產、高 ROE 公司的 P/B 會遠高於 1，資產法通常低估其價值，僅作下檔參考。`;
-  return {key:"pb", ok: B>0, lab:"資產法", baseName:"每股淨值", fmtBase: v=>fx(v,2), rows, cols: mul.map(x=>({v:x, l:x+"x"})), mid, imp:(b,mm)=>b*mm, cur, curName:"股價淨值比", curFmt: v=>fx(v,2)+" 倍",
-          steps, note, hint:"樂觀／悲觀情境為淨值重估的幅度，可改「情境調整 %」。", jpb, B, P, ps, m};
+  return {key:"pb", ok: B>0, lab:"資產法", baseName:"每股淨值", basis, mName:"P/B", rows, mid, imp:(b,mm)=>b*mm, cur, curName:"股價淨值比", curFmt: v=>fx(v,2)+" 倍",
+          steps, note, hint:"樂觀、悲觀情境為倍數區間往上、往下延伸。", jpb, B, P, ps, m};
 }
 const VALS = {pe: peVal, ev: evVal, dcf: dcfVal, pb: pbVal};
 function rangeOf(v){
   if(!v.ok) return null;
-  const main = v.rows.slice(0,3), cell = (r,c) => v.imp(r[2], c.v);
-  const base = v.cols.map(c=>cell(main[1], c)).filter(x=>x!=null && x>0);
-  const all = main.flatMap(r=>v.cols.map(c=>cell(r,c))).filter(x=>x!=null && x>0);
+  const main = v.rows.slice(0,3), cells = r => r[3].map(m=>v.imp(r[2], m));
+  const base = cells(main[1]).filter(x=>x!=null && x>0);
+  const all = main.flatMap(cells).filter(x=>x!=null && x>0);
   if(!base.length) return null;
   return {lo: Math.min(...base), hi: Math.max(...base), wlo: Math.min(...all), whi: Math.max(...all), mid: v.ps};
 }
@@ -682,7 +692,7 @@ function levelText(d, Z){
   for(const z of Z){
     if(z===inZ) continue;
     const role = z.kind==="壓力" ? (z.strength ? `具${z.strength}壓力` : "壓力") : (z.strength ? `${z.strength}支撐` : "支撐");
-    items.push({t: `${r(z)} ${z.notes.length ? z.notes.join("、") + "，" : ""}${role}`, lo: z.lo});
+    items.push({t: `${r(z)} ${z.notes.length ? "為 " + z.notes.join("、") + "，" : ""}${role}`, lo: z.lo});
   }
   const up1 = above[0], dn1 = below[0];
   let now = `現價 ${px(P)}`;
@@ -728,6 +738,10 @@ function chartSVG(d, n, theme="page", W=1000, H=540){
   rows.forEach((r,i)=>{ const c = r[4]>=r[1] ? T.up : T.dn, x = X(i); o.push(`<line x1="${x}" x2="${x}" y1="${Y(r[2])}" y2="${Y(r[3])}" stroke="${c}"/><rect x="${x-bw/2}" y="${Y(Math.max(r[1],r[4]))}" width="${bw}" height="${Math.max(1,Math.abs(Y(r[1])-Y(r[4])))}" fill="${c}"/>`); });
   const line = (a, c, w=1.4) => { let p="", pen=false; for(let i=0;i<m;i++){ const v = a[s+i]; if(v==null){ pen=false; continue; } p += (pen?"L":"M")+X(i).toFixed(1)+","+Y(v).toFixed(1); pen=true; } return `<path d="${p}" fill="none" stroke="${c}" stroke-width="${w}"/>`; };
   o.push(line(d.maY, "#ab47bc", 1.6), line(d.ma60, theme==="page" ? "#6d95ff" : "#2962ff"), line(d.ma20, "#ff9800"));
+  const upZ = Z.zones.filter(z=>z.lo > d.price).sort((a,b)=>a.lo-b.lo)[0], dnZ = Z.zones.filter(z=>z.hi < d.price).sort((a,b)=>b.hi-a.hi)[0];
+  const lc = theme==="page" ? "#6d95ff" : theme==="dark" ? "#5b8cff" : "#1f3b8a";
+  for(const v of [upZ && upZ.lo, dnZ && dnZ.hi]){ if(v==null) continue; const y = Y(v); if(y<Tp || y>ph) continue;
+    o.push(`<line x1="${L}" x2="${W-R}" y1="${y}" y2="${y}" stroke="${lc}" stroke-width="1.4" stroke-dasharray="6,4"/><rect x="${W-R+1}" y="${y-8}" width="${R-4}" height="16" rx="2" fill="${T.bg || "#0b0e14"}" stroke="${lc}"/><text x="${W-R+5}" y="${y+4}" font-size="${fs}" font-weight="700" fill="${lc}">${lv(v)}</text>`); }
   const yP = Y(d.price);
   o.push(`<line x1="${L}" x2="${W-R}" y1="${yP}" y2="${yP}" stroke="${T.px}" stroke-dasharray="3,3"/><rect x="${W-R}" y="${yP-9}" width="${R-2}" height="18" rx="2" fill="${T.px}"/><text x="${W-R+5}" y="${yP+4}" font-size="${fs+0.5}" font-weight="700" fill="${T.pxT}">${px(d.price)}</text>`);
   o.push(`<line x1="${L}" x2="${W-R}" y1="${ph}" y2="${ph}" stroke="${T.grid}"/>`);
@@ -797,12 +811,12 @@ function fields(){
   if(METHOD==="pe"){ const ys = estYears(d, s.g3);
     return [["EPS 年度", "year", "select", ys.map((x,i)=>[i, `${ylab(x)}${x.kind==="推估"?"（推估）":x.kind==="實際"?"（實際）":""}`])],
       ["EPS（可改）", "eps"], ["族群（合理區間）", "group", "select", Object.entries(GROUPS).map(([k,v])=>[k, `${v.n.replace(/（.*?）/,"")}${v.lo!=null ? `（${v.lo}–${v.hi}x）` : "（不適用）"}`])],
-      ["本益比 低・中・高", "mul", "text"], ["情境調整 %", "sc"], [`FY${new Date().getFullYear()+2}E EPS 成長率假設 %`, "g3"]]; }
+      ["基本情境本益比 低・中・高", "mul", "text"], [`FY${new Date().getFullYear()+2}E EPS 成長率假設 %`, "g3"]]; }
   if(METHOD==="ev") return [["EBIT 基準", "base", "select", s.bases], ["營益率假設 %", "opm", "num", null, !(s.base==="+1y"||s.base==="0y")], ["EBIT（億）", "ebit", "num", null, s.base!=="custom"],
-      ["淨負債（億）", "nd"], ["股數（億股）", "sh"], ["倍數 低・中・高", "mul", "text"], ["情境調整 %", "sc"]];
+      ["淨負債（億）", "nd"], ["股數（億股）", "sh"], ["基本情境倍數 低・中・高", "mul", "text"]];
   if(METHOD==="dcf") return [["現金流基準", "src", "select", s.srcs.map(x=>[x[0], x[1]])], ["基準現金流（億）", "fcf", "num", null, s.src!=="custom"], ["前 5 年成長率 %", "g"], ["永續成長率 %", "gT"],
       ["WACC %", "wacc"], ["淨負債（億）", "nd"], ["股數（億股）", "sh"]];
-  return [["每股淨值", "bv"], ["P/B 倍數 低・中・高", "mul", "text"], ["情境調整 %", "sc"], ["ROE %", "roe"], ["股權成本 %", "coe"]];
+  return [["每股淨值", "bv"], ["基本情境 P/B 低・中・高", "mul", "text"], ["ROE %", "roe"], ["股權成本 %", "coe"]];
 }
 function renderForm(){
   const s = ST[METHOD];
@@ -839,9 +853,9 @@ function renderVal(){
   const v = VAL, d = D, c = consensus(d);
   $("vSub").textContent = `${d.ccy}${v.key==="ev"||v.key==="dcf" ? ` · 金額單位：億${d.unit}` : ""}`;
   $("vHint").innerHTML = v.hint || "";
-  $("vTable").innerHTML = `<thead><tr><th>情境</th><th>${esc(v.lab)} ${v.baseName}</th><th colspan="${v.cols.length}">隱含股價</th></tr><tr><th></th><th></th>${v.cols.map(x=>`<th><small>${x.l}</small></th>`).join("")}</tr></thead><tbody>` +
-    v.rows.map(([a,b,e,only],i)=>`<tr><td><b>${a}</b><br><small>${b}</small></td><td>${v.fmtBase(e)}</td>${only ? `<td colspan="${v.cols.length}">${cellP(v.imp(e,only))}</td>` :
-      v.cols.map((col,j)=>`<td><span class="${i===1&&j===v.mid?"mid":""}">${cellP(v.imp(e,col.v))}</span></td>`).join("")}</tr>`).join("") + `</tbody>`;
+  $("vTable").innerHTML = `<thead><tr><th>情境</th><th>${v.mName}區間</th><th>隱含股價（較低・中性・較高）</th></tr></thead><tbody>` +
+    v.rows.map(([a,b,e,ms],i)=>`<tr class="${i===1?"base":""}"><td><b>${a}</b></td><td>${b}</td><td>${ms.map((m,j)=>`<span class="${i===1?"mid":""}">${cellP(v.imp(e,m))}</span>`).join(" ・ ")}</td></tr>`).join("") +
+    `</tbody><tfoot><tr><td colspan="3" style="text-align:left;color:var(--mute);font-size:12.5px;border:none;padding-top:8px">基準：${v.basis || "-"}</td></tr></tfoot>`;
   $("vSteps").innerHTML = v.steps; $("vNote").innerHTML = v.note || "";
   $("ff").innerHTML = ffSVG("page", 640, 360);
   $("ff").querySelector("svg").removeAttribute("width"); $("ff").querySelector("svg").removeAttribute("height");
@@ -888,6 +902,7 @@ function outlook(){
   const om0 = fa && fa.opi!=null && fa.rev ? fa.opi/fa.rev : null, om1 = la && la.opi!=null && la.rev ? la.opi/la.rev : null;
   if(om1!=null) s += `；營業利益率 ${om0!=null && fa!==la ? `由 FY${fa.end.slice(0,4)} ${pc(om0)} 變為 ` : ""}${pc(om1)}${d.ttm && d.ttm.opi!=null && d.ttm.rev ? `，近四季 ${pc(d.ttm.opi/d.ttm.rev)}` : ""}`;
   const trend = om1!=null && om0!=null && fa!==la ? (om1 > om0 + 0.01 ? "獲利結構逐年改善" : om1 < om0 - 0.01 ? "獲利率較前幾年下滑" : "獲利率大致持平") : "";
+  const NR = D.nar = {op: s, opTail: trend};
   if(s) B.push(["營運", s + (trend ? `，<u>${trend}</u>。` : "。")]);
   s = [];
   const tr = (d.est.epsTrend||[]).find(x=>x.period==="+1y");
@@ -896,6 +911,7 @@ function outlook(){
   if(d.nd!=null) s.push(d.nd<0 ? `淨現金 ${yi(-d.nd)} ${u}` : `淨負債 ${yi(d.nd)} ${u}`);
   const r0 = d.estRev["0y"];
   const hl = d.nd!=null && d.ttm && d.ttm.opi>0 && d.nd/d.ttm.opi > 4 ? "槓桿偏高，融資成本是關鍵" : d.ttm && d.ttm.fcf!=null && d.ttm.fcf<0 ? "仍在投資期，現金流為負" : tr && tr.d90 && tr.now < tr.d90*0.97 ? "預估下修中，留意基本面變化" : (r0 && r0.growth>0.2) ? "成長動能延續" : "";
+  NR.ex = s.join("；"); NR.exTail = hl;
   if(s.length) B.push(["展望", s.join("；") + (hl ? `，<u>${hl}</u>。` : "。")]);
   const c = consensus(d);
   const rgO = v.ok && v.ps>0 ? rangeOf(v) : null;
@@ -906,8 +922,10 @@ function outlook(){
     if(v.key==="ev" && v.peer) t += `；EV／EBIT ${fx(v.cur,1)} 倍，同業中位數 ${fx(v.peer,1)} 倍`;
     if(v.key==="dcf" && v.cur!=null) t += `；現價隱含前 5 年現金流年增 ${pc(v.cur,1)}，WACC ${pc(v.w,1)}`;
     if(v.key==="pb") t += `；P/B ${fx(v.cur,2)} 倍${v.jpb ? `，ROE 推算合理 P/B ${fx(v.jpb,2)} 倍` : ""}`;
+    NR.vaCore = t;
     if(c.t.mean) t += `；分析師共識目標價 ${px(c.t.mean)}（${sp(c.t.mean/d.price-1)}）`;
     const tail = up > 0.15 ? "估值仍有上檔空間，關鍵在預估能否兌現" : up < -0.15 ? "股價已超前基本面，需要更高成長支撐" : "股價大致反映基本情境，後續看預估修正方向";
+    NR.va = t; NR.vaTail = tail; NR.up = up;
     B.push(["估值", t + `，<u>${tail}</u>。`]);
   }
   $("outlook").innerHTML = B.map(([k,t])=>`<p style="margin:0 0 10px"><b style="color:var(--gold)">${k}　</b>${t.replace(/<u>/g,'<b class="gold">').replace(/<\/u>/g,"</b>")}</p>`).join("");
@@ -1129,76 +1147,111 @@ function poll(k, t0){
 // ------------------------------------------------------------------ 一頁式報告(HTML / PDF)與 PPT(單頁)
 const cut = (s, n) => { s = String(s||"").replace(/\s+/g," ").trim(); return s.length > n ? s.slice(0, n-1) + "…" : s; };
 const plain = h => String(h||"").replace(/<[^>]+>/g,"").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&amp;/g,"&");
+const CSYM = {USD:"US$", TWD:"NT$", HKD:"HK$", JPY:"¥", EUR:"€", GBP:"£", CNY:"RMB "};
+// 一頁式報告的內容(HTML 報告與 PPT 共用)
 function reportData(){
-  const d = D, v = VAL, N = D.news2 || newsAnalyze(), c = consensus(d), rg = v.ok ? rangeOf(v) : null, up = v.ok && v.ps>0 ? v.ps/d.price-1 : null;
-  const tops = N.tops.slice(0,3).map(([k])=>k).join("、");
-  const q2 = a => a.slice(0,2).map(x=>`「${cut(x.t, 44)}」`).join("；");
-  const bullT = N.bull.length ? q2(N.bull) : "近期新聞未見明顯利多";
-  const bearT = N.bear.length ? q2(N.bear) : "近期新聞未見明顯利空，財務與估值指標也沒有異常";
-  const s1 = N.n ? `近 ${N.n} 則新聞正面 ${N.p} 則、負面 ${N.ng} 則${tops ? `，焦點集中在${tops}` : ""}。看多觀點：${bullT}。看空觀點：${bearT}。` :
-    `這檔目前沒有新聞資料。${c.t.mean ? `分析師 ${d.targets.n || c.tot} 位，平均目標價 ${px(c.t.mean)}（${sp(c.t.mean/d.price-1)}）。` : ""}看空觀點：${bearT}。`;
-  const s2 = (d.bullets||[]).map(([k,t])=>`${k}：${plain(t)}`).join(" ");
-  const sr = d.sr || {};
-  return {
-    brand: "PETERPITA EQUITY ATLAS ‖ 個股分析",
-    tag: `${d.mkt} ‖ ${d.industry.name || gName(d.group) || "個股"}`,
-    title: `${d.code} ${d.name}｜${D.title}`,
-    s1h: `近期新聞重點：情緒${N.tone}${c.buy!=null ? `，分析師買進比重 ${pc(c.buy,0)}` : ""}`, s1: cut(s1, 330),
-    s2h: `展望與估值：${MNAME[v.key]}基本情境 ${v.ok ? cellP(v.ps).replace("&lt;","<") : "不適用"}${up!=null ? `（${sp(up)}）` : ""}`, s2: cut(s2, 420),
-    t1: "技術面：價量支撐與壓力", b1: px(d.price), u1: `現價（${day(d.last[0])}）${sr.up ? ` · 上方壓力 ${lv(sr.up)}` : ""}${sr.dn ? ` · 下方支撐 ${lv(sr.dn)}` : ""}${sr.m20 ? ` · 月線 ${lv(sr.m20)}` : ""}`,
-    t2: `估值：${MNAME[v.key]}${v.ok && (v.key==="pe" || v.key==="ev") ? `（${v.lab}${v.key==="pe" ? ` EPS ${fx(v.E,2)}` : " EBIT"}）` : ""}與各估值法對照`, b2: v.ok ? cellP(v.ps).replace("&lt;","<") : "-",
-    u2: v.ok && rg ? `基本情境隱含股價 ${sp(up)}，區間 ${px(rg.lo)}–${px(rg.hi)}${c.t.mean ? ` · 共識目標價 ${px(c.t.mean)}` : ""}` : "所選估值法不適用",
-    src: `資料來源：Yahoo Finance（${d.updated}）、Google 翻譯；財測為分析師共識，估值為情境試算，價量區間為圖形描述，皆非投資建議。`,
-  };
+  const d = D, v = VAL, N = D.news2 || newsAnalyze(), c = consensus(d), NR = D.nar || {}, rg = v.ok ? rangeOf(v) : null;
+  const cs = CSYM[d.ccy] || (d.ccy + " "), up = v.ok && v.ps>0 ? v.ps/d.price-1 : null;
+  // 標題:名稱:成長 + 估值位階
+  const ys = estYears(d, ST.pe.g3), f = ys.find(x=>x.rev), l = [...ys].reverse().find(x=>x.rev);
+  const g = f && l && f!==l && f.rev>0 && l.rev>0 ? Math.pow(l.rev/f.rev, 1/Math.max(1,l.y-f.y))-1 : null;
+  const A = g!=null ? `${g>=0 ? "營收年增" : "營收年減"} ${pc(Math.abs(g),0)}` : NR.opTail || "";
+  let Bv = "";
+  if(v.ok && v.cur!=null){
+    if(v.key==="pe") Bv = `前瞻本益比 ${fx(v.cur, v.cur<20?1:0)} 倍${v.pos ? (v.pos==="低於" ? "，低於族群區間" : v.pos==="高於" ? "，高於族群區間" : "，落在族群區間") : ""}`;
+    else if(v.key==="ev") Bv = `EV／EBIT ${fx(v.cur,1)} 倍${v.peer ? (v.cur < v.peer ? "，低於同業" : "，高於同業") : ""}`;
+    else if(v.key==="dcf") Bv = `DCF 每股價值 ${px(v.ps)}，現價隱含年增 ${pc(v.cur,0)}`;
+    else Bv = `股價淨值比 ${fx(v.cur,2)} 倍`;
+  }
+  const title = `${d.name}：${[A, Bv].filter(Boolean).join("，") || D.title}`;
+  // 一、新聞
+  const top = N.tops[0]?.[0], nb = N.bull.filter(x=>x.s!=="分析師共識"), nr = N.bear.filter(x=>x.s!=="分析師共識"), q1 = a => a.length ? `「${cut(a[0].t, 38)}」` : "";
+  const s1 = {h: `近期新聞：情緒${N.tone}${top ? `，焦點在${top}` : ""}`,
+    p: N.n ? `近 ${N.n} 則新聞正面 ${N.p} 則、負面 ${N.ng} 則${nb.length ? `；看多：${q1(nb)}` : ""}${nr.length ? `；看空：${q1(nr)}` : ""}；` : `近期沒有相關新聞${N.bear.length ? `；風險：${cut(N.bear[0].t, 40)}` : ""}；`,
+    b: c.t.mean ? `分析師 ${d.targets.n || c.tot} 位、買進比重 ${pc(c.buy,0)}，平均目標價 ${px(c.t.mean)}（${sp(c.t.mean/d.price-1)}）。` : `目前沒有分析師目標價。`};
+  // 二、營運展望
+  const s2 = {h: `營運展望：${NR.exTail || NR.opTail || "留意預估修正方向"}`, p: cut(NR.op || "沒有財報資料", 120) + "；", b: cut(NR.ex || "", 70) + "。"};
+  // 三、估值
+  const posT = v.key==="pe" && v.pos ? (v.pos==="低於" ? "前瞻本益比低於族群合理區間" : v.pos==="高於" ? "前瞻本益比高於族群合理區間" : "前瞻本益比落在族群合理區間") : `${MNAME[v.key]}基本情境 ${v.ok && v.ps>0 ? cs + px(v.ps) : "不適用"}`;
+  const s3 = {h: `估值：${posT}`, p: cut(NR.vaCore || `${MNAME[v.key]}在目前資料下不適用`, 130) + (NR.vaTail ? "，" : "。"), b: NR.vaTail ? NR.vaTail + "。" : ""};
+  // 右下:估值表
+  const unit = v.key==="dcf" ? "" : "倍";
+  const big = !v.ok || v.cur==null ? "-" : v.key==="dcf" ? pc(v.cur,0) : `${fx(v.cur, v.key==="pb" ? 2 : v.cur<20 ? 1 : 0)} ${unit}`;
+  const bigSub = !v.ok ? `${MNAME[v.key]}在目前資料下不適用` : v.key==="pe" ? `現價對應 ${v.lab} EPS ${fx(v.E,2)} ${d.unit}之本益比` : v.key==="ev" ? `現價對應 ${v.lab} EBIT ${yi(v.E)} 億${d.unit}之 EV／EBIT` : v.key==="dcf" ? `現價隱含前 5 年自由現金流年增率（WACC ${pc(v.w,1)}）` : `現價對應每股淨值 ${fx(v.B,2)} ${d.unit}之股價淨值比`;
+  const rows = v.rows.slice(0,3).map(([a,b,e,ms])=>[a, b, ms.map(m=>{ const x = v.imp(e,m); return x==null ? "-" : x<0 ? "<0" : px(x); })]);
+  const baseLine = !v.ok ? "" : v.key==="pe" ? `${v.lab} EPS ${fx(v.E,2)} × ${fmtM(v.m)} 倍 ＝ ${px(v.ps)} ${d.unit}` : v.key==="ev" ? `EBIT ${yi(v.E)} 億 × ${fmtM(v.m)} 倍 − 淨負債 ${yi(v.ND)} 億，÷ ${fx(v.S/1e8,2)} 億股 ＝ ${px(v.ps)} ${d.unit}` :
+    v.key==="dcf" ? `自由現金流 ${yi(v.F)} 億、前 5 年年增 ${pc(v.g,1)}、WACC ${pc(v.w,1)} ＝ ${px(v.ps)} ${d.unit}` : `每股淨值 ${fx(v.B,2)} × ${fmtM(v.m)} 倍 ＝ ${px(v.ps)} ${d.unit}`;
+  const vTitle = v.key==="dcf" ? `DCF 現金流折現估值（${cs.trim()}；較低・中性・較高）` : `${v.key==="pb" ? "" : v.lab + " "}${v.mName}換算估值（${cs.trim()}；較低・中性・較高）`;
+  const lvls = (d.levels||[]).filter(x=>x.lo>=0).slice(0,6);
+  const ni = lvls.findIndex(x=>x.now), pick = ni<0 ? lvls.slice(0,5) : lvls.slice(Math.max(0, Math.min(ni-2, lvls.length-5)), Math.max(0, Math.min(ni-2, lvls.length-5))+5);
+  return {tag: `個股評論｜${d.name}`, title, secs: [s1, s2, s3], tTitle: "技術面：股價、均線與壓力支撐", levels: pick,
+    vTitle, big, bigSub, vHead: [`情境`, `${v.mName}區間`, `隱含股價`], rows, baseLine, ok: v.ok,
+    cons: c.t.mean ? {t: `${cs}${px(c.t.mean)}`, u: sp(c.t.mean/d.price-1)} : null, buy: c.buy!=null ? pc(c.buy,0) : null,
+    src: `資料來源：Yahoo Finance、${d.mkt==="台股" ? "Google 新聞" : "Google 翻譯"}、${d.mkt==="台股" ? "證交所／櫃買中心" : "Nasdaq"}（${d.updated}）。註：價量區間依成交量分布整理為約值；估值為情境試算，非預測或保證。`};
 }
+const RW = 1200, RH = 900, CW = 552, CH = 232;   // 一頁式報告 4:3
 function reportHTML(){
-  const d = D, R = reportData(), W = 506, H = 300;
-  const c1 = {l: chartSVG(d, RANGE, "light", W, H).svg, d: chartSVG(d, RANGE, "dark", W, H).svg};
-  const c2 = {l: ffSVG("light", W, H), d: ffSVG("dark", W, H)};
-  return `<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><title>${esc(d.code)} 一頁式報告</title>
+  const d = D, R = reportData();
+  const c1 = {l: chartSVG(d, RANGE, "light", CW, CH).svg, d: chartSVG(d, RANGE, "dark", CW, CH).svg};
+  const sec = x => `<div class="s"><h2>${esc(x.h)}</h2><p>${esc(x.p)}${x.b ? `<b>${esc(x.b)}</b>` : ""}</p></div>`;
+  const rows = R.rows.map(([a,b,ps],i)=>`<tr class="${i%2?"":"z"}"><td><b>${esc(a)}</b></td><td>${esc(b)}</td><td>${ps.map(x=>i===1 ? `<u>${esc(x)}</u>` : esc(x)).join('<span class="dot"> ・ </span>')}</td></tr>`).join("");
+  return `<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><title>${esc(d.code)} 個股評論</title>
   <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;600;700;900&display=swap" rel="stylesheet">
   <style>
-  @page{size:297mm 210mm;margin:0}
-  :root{--bg:#ffffff;--page:#e9ecf2;--text:#131722;--muted:#787b86;--line:#e0e3eb;--acc:#2962ff;--rule:#131722}
-  body.dark{--bg:#131722;--page:#0b0d13;--text:#d1d4dc;--muted:#787b86;--line:#2a2e39;--acc:#5b8cff;--rule:#d1d4dc}
+  @page{size:${RW/96}in ${RH/96}in;margin:0}
+  :root{--bg:#fff;--page:#e6e8ec;--text:#1a1a1a;--muted:#6b6b6b;--line:#cfcfcf;--acc:#11734a;--th:#11734a;--thT:#fff;--z:#f1f1f1;--now:#a8742c}
+  body.tv{--acc:#2962ff;--th:#131722;--thT:#fff;--z:#f0f3fa;--now:#a8742c;--line:#e0e3eb}
+  body.dark{--bg:#131722;--page:#0b0d13;--text:#d1d4dc;--muted:#8a8f9c;--line:#2a2e39;--acc:#5b8cff;--th:#2a2e39;--thT:#f0f3fa;--z:#1a1e29;--now:#f7c948}
   *{box-sizing:border-box}
   body{margin:0;background:var(--page);font-family:"Noto Serif TC","Noto Serif CJK TC","Songti TC","PMingLiU",serif;color:var(--text);font-variant-numeric:tabular-nums}
-  .pg{width:1123px;height:794px;margin:16px auto;background:var(--bg);padding:26px 40px 0;position:relative;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 10px 40px rgba(0,0,0,.15)}
-  .top{display:flex;justify-content:space-between;font-size:12px;letter-spacing:.06em;padding-bottom:8px;border-bottom:1px solid var(--line)}
-  .top .b{color:var(--acc);font-weight:700;letter-spacing:.18em} .top .t{color:var(--muted)}
-  h1{font-size:27px;line-height:1.34;font-weight:900;margin:12px 0 10px;letter-spacing:.01em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-  h1 .c{color:var(--acc)}
-  .s{margin:0 0 9px}
-  .s h2{font-size:15.5px;color:var(--acc);font-weight:700;margin:0 0 3px}
-  .s p{font-size:13.2px;line-height:1.72;margin:0;display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}
-  .s1 p{-webkit-line-clamp:4} .s2 p{-webkit-line-clamp:5}
-  .charts{display:grid;grid-template-columns:${W}px ${W}px;gap:31px;margin-top:4px}
-  .ch h3{font-size:14px;font-weight:700;margin:0;padding-bottom:5px;border-bottom:2px solid var(--rule);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .ch .big{font-size:30px;font-weight:900;line-height:1.15;margin-top:7px;color:var(--acc)}
-  .ch .sub{font-size:11.5px;color:var(--muted);margin:1px 0 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .ch svg{display:block}
-  .src{position:absolute;left:40px;right:40px;bottom:14px;display:flex;justify-content:space-between;gap:20px;font-size:10.5px;color:var(--muted);border-top:1px solid var(--line);padding-top:6px}
+  .pg{width:${RW}px;height:${RH}px;margin:16px auto;background:var(--bg);padding:16px 36px 0;position:relative;overflow:hidden;box-shadow:0 10px 40px rgba(0,0,0,.15)}
+  .tag{text-align:right;font-size:14px;color:var(--muted);letter-spacing:.04em}
+  h1{font-size:38px;line-height:1.28;font-weight:900;margin:8px 0 16px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .s{margin:0 0 20px}
+  .s h2{font-size:20.5px;color:var(--acc);font-weight:900;margin:0 0 2px}
+  .s p{font-size:17.5px;line-height:1.62;margin:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .s p b{font-weight:900}
+  .bot{position:absolute;left:36px;right:36px;top:${RH-438}px;display:grid;grid-template-columns:${CW}px ${CW}px;gap:${RW-72-2*CW}px}
+  .ct{font-size:18.5px;padding-bottom:5px;border-bottom:1.5px solid var(--line);margin-bottom:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  ul.lv{list-style:none;margin:6px 0 0;padding:0;font-size:13.5px;line-height:1.5;max-height:122px;overflow:hidden}
+  ul.lv li{padding-left:1.1em;text-indent:-1.1em} ul.lv li.now{color:var(--now);font-weight:900}
+  .big{display:flex;align-items:baseline;gap:16px;margin:2px 0 10px} .big b{font-size:44px;font-weight:900;color:var(--acc);line-height:1.05;white-space:nowrap} .big span{font-size:14px;color:var(--muted)}
+  table{width:100%;border-collapse:collapse;font-size:17px}
+  th{background:var(--th);color:var(--thT);font-weight:900;padding:8px 10px;text-align:left;border-right:2px solid var(--bg)}
+  td{padding:8px 10px;border-right:2px solid var(--bg);white-space:nowrap} tr.z td{background:var(--z)} td b{color:var(--acc);font-weight:900}
+  td u{color:var(--acc);text-underline-offset:3px;font-weight:700} .dot{color:var(--muted)}
+  .bl{font-size:14px;margin-top:9px} .bl b{color:var(--acc)}
+  .cons{display:flex;gap:28px;align-items:baseline;margin-top:12px;font-weight:900;color:var(--acc);font-size:17px;white-space:nowrap} .cons big{font-size:30px} .cons small{font-size:14px;color:var(--muted);font-weight:500}
+  .src{position:absolute;left:36px;right:36px;bottom:12px;font-size:12px;font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .cd{display:none} body.dark .cd{display:block} body.dark .cl{display:none}
+  svg{display:block}
   .tool{position:fixed;bottom:14px;right:14px;display:flex;gap:8px;z-index:5;background:rgba(19,23,34,.85);padding:8px;border-radius:999px;box-shadow:0 8px 30px rgba(0,0,0,.25)}
-  .tool button{background:#2962ff;color:#fff;border:none;padding:8px 14px;border-radius:999px;cursor:pointer;font:600 13.5px "Noto Serif TC",serif}
-  @media print{ body{background:var(--bg);-webkit-print-color-adjust:exact;print-color-adjust:exact} .pg{margin:0;box-shadow:none;page-break-after:avoid} .tool{display:none} }
+  .tool button{background:#11734a;color:#fff;border:none;padding:8px 14px;border-radius:999px;cursor:pointer;font:600 13.5px "Noto Serif TC",serif}
+  @media print{ body{background:var(--bg);-webkit-print-color-adjust:exact;print-color-adjust:exact} .pg{margin:0;box-shadow:none} .tool{display:none} }
   </style></head><body>
-  <div class="tool"><button onclick="document.body.classList.toggle('dark')">亮色 / 暗色</button><button onclick="print()">列印 / 存 PDF</button><button onclick="ppt()">下載 PPT</button><button onclick="dl()">下載 HTML</button></div>
+  <div class="tool"><button onclick="th()">配色：<span id="thn">綠</span></button><button onclick="print()">列印 / 存 PDF</button><button onclick="ppt()">下載 PPT</button><button onclick="dl()">下載 HTML</button></div>
   <div class="pg">
-    <div class="top"><span class="b">${esc(R.brand)}</span><span class="t">${esc(R.tag)}</span></div>
-    <h1><span class="c">${esc(d.code)}</span> ${esc(R.title.slice(d.code.length+1))}</h1>
-    <div class="s s1"><h2>${esc(R.s1h)}</h2><p>${esc(R.s1)}</p></div>
-    <div class="s s2"><h2>${esc(R.s2h)}</h2><p>${esc(R.s2)}</p></div>
-    <div class="charts">
-      <div class="ch"><h3>${esc(R.t1)}</h3><div class="big">${esc(R.b1)}</div><div class="sub">${esc(R.u1)}</div><div class="cl">${c1.l}</div><div class="cd">${c1.d}</div></div>
-      <div class="ch"><h3>${esc(R.t2)}</h3><div class="big">${esc(R.b2)}</div><div class="sub">${esc(R.u2)}</div><div class="cl">${c2.l}</div><div class="cd">${c2.d}</div></div>
+    <div class="tag">${esc(R.tag)}</div>
+    <h1>${esc(R.title)}</h1>
+    ${R.secs.map(sec).join("")}
+    <div class="bot">
+      <div><div class="ct">${esc(R.tTitle)}</div><div class="cl">${c1.l}</div><div class="cd">${c1.d}</div>
+        <ul class="lv">${R.levels.map(l=>`<li class="${l.now?"now":""}">□ ${esc(l.t)}</li>`).join("")}</ul></div>
+      <div><div class="ct">${esc(R.vTitle)}</div>
+        <div class="big"><b>${esc(R.big)}</b><span>${esc(R.bigSub)}</span></div>
+        <table><tr>${R.vHead.map(h=>`<th>${esc(h)}</th>`).join("")}</tr>${rows}</table>
+        ${R.baseLine ? `<div class="bl"><b>基本情境：</b>${esc(R.baseLine)}</div>` : ""}
+        <div class="cons">${R.cons ? `<span>共識目標價 <big>${esc(R.cons.t)}</big> <small>（${esc(R.cons.u)}）</small></span>` : ""}${R.buy ? `<span>評等買進比重 <big>${esc(R.buy)}</big></span>` : ""}</div>
+      </div>
     </div>
-    <div class="src"><span>${esc(R.src)}</span><span>1</span></div>
+    <div class="src">${esc(R.src)}</div>
   </div>
   <script>
-  function dl(){ const h = "<!DOCTYPE html>"+document.documentElement.outerHTML; const b = new Blob([h], {type:"text/html"}); const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = "${esc(d.code)}_一頁式報告.html"; a.click(); }
-  function ppt(){ if(window.opener && window.opener.makePPT) window.opener.makePPT(document.body.classList.contains("dark") ? "dark" : "light"); else alert("請回到個股分析頁按「下載 PPT」"); }
+  const TH = [["", "綠"], ["tv", "TradingView 亮"], ["dark", "TradingView 暗"]]; let ti = 0;
+  function th(){ ti = (ti+1) % TH.length; document.body.className = TH[ti][0]; document.getElementById("thn").textContent = TH[ti][1]; }
+  function dl(){ const h = "<!DOCTYPE html>"+document.documentElement.outerHTML; const b = new Blob([h], {type:"text/html"}); const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = "${esc(d.code)}_個股評論.html"; a.click(); }
+  function ppt(){ if(window.opener && window.opener.makePPT) window.opener.makePPT(TH[ti][0] || "green"); else alert("請回到個股分析頁按「下載 PPT」"); }
   <\/script></body></html>`;
 }
 $("report").onclick = () => { if(!D) return; const w = window.open("", "_blank"); if(!w){ alert("請允許彈出視窗"); return; } w.document.open(); w.document.write(reportHTML()); w.document.close(); };
@@ -1211,40 +1264,47 @@ function svgToPng(svg, w, h, bg, s=2.5){
 function loadScript(src){ return new Promise((res, rej)=>{ if(window.PptxGenJS) return res(); const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = () => { s.remove(); rej(new Error("PPT 元件載入失敗，請檢查網路")); }; document.head.appendChild(s); }); }
 const PPTX_SRC = ["https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js", "https://unpkg.com/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"];
 async function loadPptx(){ let err; for(const u of PPTX_SRC){ try{ await loadScript(u); return; }catch(e){ err = e; } } throw err; }
-async function makePPT(theme="light"){
+// 單頁 PPT(4:3,10 × 7.5 吋),版面與一頁式報告相同
+async function makePPT(theme="green"){
   if(!D) return;
   const btn = $("ppt"); btn.disabled = true; const old = btn.textContent; btn.textContent = "產生中…";
   try{
     await loadPptx();
-    const d = D, R = reportData(), W = 506, H = 290, k = 11.69/1123, I = v => +(v*k).toFixed(3);
-    const C = theme==="dark" ? {bg:"131722", text:"D1D4DC", mute:"787B86", line:"2A2E39", acc:"5B8CFF", rule:"D1D4DC", png:"#131722"} : {bg:"FFFFFF", text:"131722", mute:"787B86", line:"E0E3EB", acc:"2962FF", rule:"131722", png:"#ffffff"};
-    const [img1, img2] = await Promise.all([svgToPng(chartSVG(d, RANGE, theme, W, H).svg, W, H, C.png), svgToPng(ffSVG(theme, W, H), W, H, C.png)]);
-    const p = new PptxGenJS(); p.defineLayout({name:"A4L", width:11.69, height:8.27}); p.layout = "A4L";
-    p.title = `${d.code} 一頁式報告`; p.author = "PETERPITA EQUITY ATLAS";
+    const d = D, R = reportData(), k = 10/RW, I = v => +(v*k).toFixed(3);
+    const C = theme==="dark" ? {bg:"131722", text:"D1D4DC", mute:"8A8F9C", line:"2A2E39", acc:"5B8CFF", th:"2A2E39", z:"1A1E29", now:"F7C948", png:"#131722", ch:"dark"}
+            : theme==="tv" ? {bg:"FFFFFF", text:"1A1A1A", mute:"6B6B6B", line:"E0E3EB", acc:"2962FF", th:"131722", z:"F0F3FA", now:"A8742C", png:"#ffffff", ch:"light"}
+            : {bg:"FFFFFF", text:"1A1A1A", mute:"6B6B6B", line:"CFCFCF", acc:"11734A", th:"11734A", z:"F1F1F1", now:"A8742C", png:"#ffffff", ch:"light"};
+    const img = await svgToPng(chartSVG(d, RANGE, C.ch, CW, CH).svg, CW, CH, C.png);
+    const p = new PptxGenJS(); p.layout = "LAYOUT_4x3"; p.title = `${d.code} 個股評論`;
     const s = p.addSlide(); s.background = {color: C.bg};
     const F = "Noto Serif TC", T = (text, x, y, w, h, o={}) => s.addText(text, {x:I(x), y:I(y), w:I(w), h:I(h), fontFace:F, color:C.text, margin:0, valign:"top", ...o});
-    const ln = (x, y, w, c, wt=0.75) => s.addShape(p.ShapeType.line, {x:I(x), y:I(y), w:I(w), h:0, line:{color:c, width:wt}});
-    T(R.brand, 40, 26, 560, 18, {fontSize:9, bold:true, color:C.acc, charSpacing:2});
-    T(R.tag, 600, 26, 483, 18, {fontSize:9, color:C.mute, align:"right"});
-    ln(40, 47, 1043, C.line);
-    T([{text: d.code + " ", options:{color:C.acc}}, {text: R.title.slice(d.code.length+1)}], 40, 56, 1043, 74, {fontSize:20, bold:true, fit:"shrink"});
-    T([{text: R.s1h, options:{bold:true, color:C.acc, fontSize:11.5, breakLine:true}}, {text: R.s1, options:{fontSize:9.8}}], 40, 132, 1043, 108, {lineSpacingMultiple:1.18, fit:"shrink"});
-    T([{text: R.s2h, options:{bold:true, color:C.acc, fontSize:11.5, breakLine:true}}, {text: R.s2, options:{fontSize:9.8}}], 40, 244, 1043, 122, {lineSpacingMultiple:1.18, fit:"shrink"});
-    [[40, R.t1, R.b1, R.u1, img1], [577, R.t2, R.b2, R.u2, img2]].forEach(([x, t, b, u, img])=>{
-      T(t, x, 372, W, 20, {fontSize:10.5, bold:true}); ln(x, 394, W, C.rule, 1.5);
-      T(b, x, 400, W, 34, {fontSize:22, bold:true, color:C.acc});
-      T(u, x, 436, W, 14, {fontSize:8.5, color:C.mute});
-      s.addImage({data: img, x:I(x), y:I(454), w:I(W), h:I(H)});
-    });
-    ln(40, 750, 1043, C.line);
-    T(R.src, 40, 756, 960, 18, {fontSize:7.5, color:C.mute});
-    T("1", 1003, 756, 80, 18, {fontSize:7.5, color:C.mute, align:"right"});
-    await p.writeFile({fileName: `${d.code}_一頁式報告.pptx`});
+    const pt = px_ => +(px_*0.75*k*96/1).toFixed(1) / 1;   // px → pt(版面縮放後)
+    T(R.tag, 600, 16, 564, 20, {fontSize: pt(14), color:C.mute, align:"right"});
+    T(R.title, 36, 42, 1128, 54, {fontSize: pt(38), bold:true, fit:"shrink"});
+    R.secs.forEach((x, i)=>{ const y = 112 + i*112;
+      T([{text: x.h, options:{bold:true, color:C.acc, fontSize: pt(20.5), breakLine:true}}, {text: x.p, options:{fontSize: pt(17.5)}}, {text: x.b, options:{fontSize: pt(17.5), bold:true}}], 36, y, 1128, 100, {lineSpacingMultiple:1.12, fit:"shrink"}); });
+    const top = RH - 438, xr = 36 + CW + (RW-72-2*CW);
+    T(R.tTitle, 36, top, CW, 26, {fontSize: pt(18.5)}); s.addShape(p.ShapeType.line, {x:I(36), y:I(top+30), w:I(CW), h:0, line:{color:C.line, width:1}});
+    s.addImage({data: img, x:I(36), y:I(top+40), w:I(CW), h:I(CH)});
+    T(R.levels.map((l,i)=>({text: "□ " + l.t, options:{color: l.now ? C.now : C.text, bold: !!l.now, breakLine: i<R.levels.length-1}})), 36, top+40+CH+6, CW, 120, {fontSize: pt(14), lineSpacingMultiple:1.05, fit:"shrink"});
+    T(R.vTitle, xr, top, CW, 26, {fontSize: pt(18.5)}); s.addShape(p.ShapeType.line, {x:I(xr), y:I(top+30), w:I(CW), h:0, line:{color:C.line, width:1}});
+    T([{text: R.big + "  ", options:{fontSize: pt(44), bold:true, color:C.acc}}, {text: R.bigSub, options:{fontSize: pt(14), color:C.mute}}], xr, top+38, CW, 56, {valign:"bottom"});
+    const cell = (t, o={}) => ({text: t, options:{fontFace:F, fontSize: pt(17), color:C.text, valign:"middle", margin:[0,0.05,0,0.07], ...o}});
+    const tb = [R.vHead.map(h=>cell(h, {bold:true, color:"FFFFFF", fill:{color:C.th}}))].concat(R.rows.map(([a,b,ps],i)=>{ const f = i%2 ? {} : {fill:{color:C.z}};
+      return [cell(a, {bold:true, color:C.acc, ...f}), cell(b, f), cell(ps.join(" ・ "), {...f, ...(i===1 ? {color:C.acc, bold:true, underline:{style:"sng"}} : {})})]; }));
+    s.addTable(tb, {x:I(xr), y:I(top+104), w:I(CW), colW:[I(110), I(170), I(CW-280)], rowH:I(40), border:{type:"solid", color:C.bg, pt:1.5}});
+    if(R.baseLine) T([{text:"基本情境：", options:{bold:true, color:C.acc}}, {text:R.baseLine}], xr, top+274, CW, 22, {fontSize: pt(14), fit:"shrink"});
+    const cons = [];
+    if(R.cons) cons.push({text:"共識目標價 ", options:{fontSize: pt(17)}}, {text:R.cons.t, options:{fontSize: pt(30)}}, {text:`（${R.cons.u}）   `, options:{fontSize: pt(14), color:C.mute, bold:false}});
+    if(R.buy) cons.push({text:"評等買進比重 ", options:{fontSize: pt(17)}}, {text:R.buy, options:{fontSize: pt(30)}});
+    if(cons.length) T(cons, xr, top+304, CW, 44, {bold:true, color:C.acc, valign:"bottom"});
+    T(R.src, 36, RH-30, 1128, 20, {fontSize: pt(12), bold:true, fit:"shrink"});
+    await p.writeFile({fileName: `${d.code}_個股評論.pptx`});
   }catch(e){ alert(e.message); console.error(e); }
   finally{ btn.disabled = false; btn.textContent = old; }
 }
 window.makePPT = makePPT;
-$("ppt").onclick = () => makePPT("light");
+$("ppt").onclick = () => makePPT("green");
 
 // ------------------------------------------------------------------ 事件與啟動
 window.addEventListener("hashchange", ()=>{ const h = decodeURIComponent(location.hash.slice(1)); if(h && !/^s\d$/.test(h) && (!D || h!==D.code)) { load(h); window.scrollTo({top:0, behavior:"smooth"}); } });
