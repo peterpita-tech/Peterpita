@@ -57,6 +57,23 @@
   .note b{color:var(--txt)}
   .note code{background:var(--panel2);padding:1px 6px;border-radius:5px;color:var(--txt)}
   .err{color:var(--up);padding:20px}
+  .judge{display:grid;grid-template-columns:minmax(260px,1fr) minmax(300px,1.4fr);gap:14px}
+  @media (max-width:820px){ .judge{grid-template-columns:1fr} }
+  .quad{display:grid;grid-template-columns:auto 1fr 1fr;gap:6px;font-size:12px}
+  .quad .h{color:var(--muted);text-align:center;align-self:end;padding:2px}
+  .quad .rh{color:var(--muted);writing-mode:horizontal-tb;align-self:center;padding-right:4px;white-space:nowrap}
+  .qc{border:1px solid var(--line);border-radius:9px;padding:8px 9px;background:var(--panel2);opacity:.45;min-height:58px}
+  .qc b{display:block;font-size:13.5px;margin-bottom:2px}
+  .qc.on{opacity:1;border-width:2px}
+  .qc.bull.on{border-color:var(--up)} .qc.bear.on{border-color:var(--down)} .qc.mix.on{border-color:var(--amber)}
+  .verdict{margin-top:12px;padding:11px 13px;border-radius:10px;background:var(--panel2);border-left:4px solid var(--accent);font-size:13px;line-height:1.65}
+  .verdict .t{font-size:17px;font-weight:700;margin-bottom:2px}
+  .sigs{display:flex;flex-direction:column;gap:8px}
+  .sig{display:grid;grid-template-columns:118px 1fr;gap:10px;align-items:start;padding:8px 10px;border-radius:9px;background:var(--panel2);font-size:13px;line-height:1.55}
+  .sig .n{color:var(--muted);font-size:12px;padding-top:1px}
+  .sig small{color:var(--muted)}
+  .warn{background:rgba(255,176,32,.12);border:1px solid rgba(255,176,32,.35);color:var(--amber);border-radius:9px;padding:8px 11px;font-size:12.5px;margin-bottom:10px}
+  .mode{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted)}
 </style>
 </head>
 <body>
@@ -77,13 +94,37 @@
 
   <div class="panel">
     <div class="ph">
+      <span>今日判讀 <small id="jdate"></small></span>
+      <div class="mode">判讀基準
+        <div class="seg" id="mode"><button data-m="auto" class="on">自動</button><button data-m="zero">零軸</button><button data-m="rel">月均線</button></div>
+      </div>
+    </div>
+    <div class="pb">
+      <div id="warns"></div>
+      <div class="judge">
+        <div>
+          <div class="quad" id="quad"></div>
+          <div class="verdict" id="verdict"></div>
+        </div>
+        <div class="sigs" id="sigs"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="ph">
       <span>加權指數 vs 大小外資淨未平倉 <small>（口，大台等值）</small></span>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
         <div class="legend">
           <span><i style="background:#e6ebf2"></i>加權指數</span>
-          <span><i style="background:var(--up)"></i><i style="background:var(--down);margin-left:-5px"></i>小外資（甘乃準）</span>
+          <span><i style="background:#8b97ad"></i>大盤20日線</span>
+          <span><i style="background:var(--up)"></i><i style="background:var(--down);margin-left:-5px"></i>小外資</span>
+          <span><i style="background:#ffffff;height:2px"></i>小外資5日均</span>
+          <span id="lgRel"><i style="background:var(--purple)"></i>小外資月均＋布林</span>
           <span><i style="background:var(--accent)"></i>大外資</span>
           <span><i style="background:var(--amber)"></i>外資合計</span>
+          <span><i style="background:rgba(139,151,173,.35);height:9px"></i>結算週</span>
+          <span>▼高檔背離 ▲低檔背離</span>
         </div>
         <div class="seg" id="range">
           <button data-n="60">3月</button><button data-n="120" class="on">6月</button><button data-n="250">1年</button><button data-n="0">全部</button>
@@ -94,47 +135,105 @@
   </div>
 
   <div class="panel">
-    <div class="ph"><span>每日明細</span><small>增減 = 與前一交易日相比</small></div>
+    <div class="ph"><span>每日明細</span><small>增減 = 與前一交易日相比；象限與訊號依目前的判讀基準</small></div>
     <div class="scroll"><table id="tbl"></table></div>
   </div>
 
   <div class="panel">
-    <div class="ph"><span>計算方式與解讀</span></div>
+    <div class="ph"><span>判讀規則</span></div>
+    <div class="pb note">
+      <p><b>核心：</b>看零軸定多空、看斜率抓轉折、配大外資判波段。不看單日絕對口數，聚焦正負翻轉、連續增減與大盤背離。</p>
+      <p style="margin-top:6px"><b>判讀基準：</b>「零軸」以 0 口為多空分界；「月均線」改以小外資 20 日均線為分界（相對位階），大外資方向也改看是否在自身 20 日均線之上。「自動」：近 60 日小外資有 85% 以上天數落在零軸同一側（系統性偏移）時改用月均線，否則用零軸。</p>
+      <p style="margin-top:6px"><b>小外資短線方向：</b>站上 5 日均線且均線上揚＝翻多；跌破且下彎＝偏空；其他情況看位於分界之上或之下。</p>
+      <p style="margin-top:6px"><b>四象限：</b>大外資偏多＋小外資翻多＝強勢多頭波段；大外資偏空＋小外資翻多＝短線反彈或軋空；大外資偏多＋小外資翻空＝多頭拉回整理；大外資偏空＋小外資翻空＝弱勢空頭主跌。</p>
+      <p style="margin-top:6px"><b>零軸穿越確認：</b>連續 2 個交易日站在分界同一側才算翻多 / 翻空，避免單日雜訊。</p>
+      <p style="margin-top:6px"><b>背離：</b>高檔背離＝近 3 日內加權指數創 20 日新高，但小外資 5 日內減少超過 1,000 口且在 5 日均線之下；低檔背離＝近 3 日內創 20 日新低，但小外資 5 日內增加超過 1,000 口且在 5 日均線之上。同一段背離只標第一天（5 個交易日內不重複標示）。</p>
+      <p style="margin-top:6px"><b>結算週：</b>每月第三個週三結算，結算前 2 個交易日到結算日轉倉頻繁、數字易失真，訊號降權；結算後次一交易日再確認方向。（遇休市順延的情況未特別處理。）</p>
+      <p style="margin-top:6px"><b>雙重濾網：</b>小外資在分界之上且加權指數在 20 日線之上＝多方確認；兩者皆在下方＝空方確認；不一致＝分歧。</p>
+      <p style="margin-top:6px"><b>布林通道：</b>月均線模式下，小外資超出 20 日均線 ± 2 個標準差視為極端部位，常伴隨短線反轉。</p>
+      <p style="margin-top:6px">以上門檻為本頁固定的量化設定，與節目或其他人的判讀可能不同；未納入小台散戶多空比。</p>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="ph"><span>計算方式與資料</span></div>
     <div class="pb note">
       <p><b>資料來源：</b>期交所「三大法人－區分各期貨契約」與「大額交易人未沖銷部位」（臺股期貨，所有月份），每個交易日約 15:00～16:30 公布；本頁 16:40、18:40 自動更新。加權指數取自 Yahoo Finance。</p>
       <p style="margin-top:6px"><b>單位：</b>大台等值口數＝臺股期貨 ＋ 小型臺指 ÷ 4 ＋ 微型臺指 ÷ 20（與期交所大額交易人「臺股期貨」的計算口徑相同）。</p>
       <p style="margin-top:6px"><b>公式：</b><code>大外資 ＝ 前五大特定法人淨部位（買方 − 賣方）− 投信淨部位</code>　<code>小外資（甘乃準）＝ 外資淨部位 − 大外資</code></p>
-      <p style="margin-top:6px"><b>解讀：</b>大外資多為大型外資機構的現貨避險、套利部位，方向變動慢，看中期趨勢；小外資偏避險基金、短線資金，進出敏捷，看短線多空轉折。大小外資同向加碼時籌碼共識高，通常對應較強的波段力道。</p>
-      <p style="margin-top:6px"><b>限制：</b>期交所不公開大額交易人名單，「前五大特定法人」每天可能是不同機構，多方與空方前五大也常是不同批人；若空方前五大混入壽險避險或本土券商造市單，推算出的大外資 / 小外資會有雜訊。本指標為市場慣用的估算框架，僅供參考，請搭配現貨買賣超與技術面判讀。</p>
+      <p style="margin-top:6px"><b>限制：</b>期交所不公開大額交易人名單，「前五大特定法人」每天可能是不同機構，多方與空方前五大也常是不同批人；若空方前五大混入壽險避險或本土券商造市單，推算出的大外資 / 小外資會有雜訊。僅供參考，請搭配現貨買賣超與技術面判讀。</p>
     </div>
   </div>
 </div>
-
 <script>
 const $ = id => document.getElementById(id);
 const fmt = v => v==null || isNaN(v) ? "-" : Math.round(v).toLocaleString("en-US");
 const sgn = v => v==null || isNaN(v) ? "-" : (v>0?"+":"") + Math.round(v).toLocaleString("en-US");
 const cls = v => v>0 ? "up" : v<0 ? "down" : "flat";
-let ROWS = [], RANGE = 120;
+const idxf = v => v==null ? "-" : v.toLocaleString("en-US",{maximumFractionDigits:0});
+let RAW = [], ROWS = [], RANGE = 120, MODE = localStorage.getItem("gann_mode") || "auto", BIAS = null;
+
+const QUAD = {
+  "多多": ["bull","強勢多頭波段","籌碼共識最高，容易出現連續推升的主升段行情。"],
+  "空多": ["mix","短線反彈或軋空","大外資可能只是現貨避險空單，小外資主導短多；可順勢偏多，但留意反彈力道是否衰竭。"],
+  "多空": ["mix","多頭拉回整理","中期架構未壞，但短線獲利了結賣壓浮現；不宜追高，觀察回測支撐後的再轉折。"],
+  "空空": ["bear","弱勢空頭主跌","大小外資同步站在賣方，下殺風險最高，應嚴控多單曝險。"],
+};
+const ma = (a, i, n, f) => { if(i < n-1) return null; let s=0; for(let k=i-n+1;k<=i;k++) s+=f(a[k]); return s/n; };
+function thirdWed(y, m){ const d = new Date(Date.UTC(y, m, 1)); const off = (3 - d.getUTCDay() + 7) % 7; return new Date(Date.UTC(y, m, 1 + off + 14)).toISOString().slice(0,10); }
 
 function derive(raw){
-  return raw.map((r,i)=>{
-    const l5 = r.b5 - r.s5, big = l5 - r.it, small = r.fi - big;
-    return {...r, l5, big, small};
-  }).map((r,i,a)=>{
+  const a = raw.map(r=>{ const l5 = r.b5 - r.s5, big = l5 - r.it; return {...r, l5, big, small: r.fi - big}; });
+  // 結算週:每月第三個週三(找不到同日就取之後第一個交易日)往前 2 個交易日
+  const settle = new Set(), months = new Set(a.map(r=>r.d.slice(0,7)));
+  for(const m of months){ const sd = thirdWed(+m.slice(0,4), +m.slice(5)-1); const k = a.findIndex(r=>r.d>=sd); if(k>=0 && a[k].d.slice(0,7)===m){ for(let j=Math.max(0,k-2); j<=k; j++) settle.add(j); a[k].settleDay = true; } }
+  a.forEach((r,i)=>{
     const p = a[i-1];
-    return {...r, dSmall: p ? r.small - p.small : null, dBig: p ? r.big - p.big : null, dFi: p ? r.fi - p.fi : null,
-      dIdx: p && r.twii!=null && p.twii!=null ? r.twii - p.twii : null};
+    r.settle = settle.has(i); r.afterSettle = p && p.settleDay;
+    r.dSmall = p ? r.small - p.small : null; r.dBig = p ? r.big - p.big : null; r.dFi = p ? r.fi - p.fi : null;
+    r.dIdx = p && r.twii!=null && p.twii!=null ? r.twii - p.twii : null;
+    r.ma5 = ma(a,i,5,x=>x.small); r.ma20 = ma(a,i,20,x=>x.small); r.bigMa20 = ma(a,i,20,x=>x.big);
+    r.idxMa20 = i>=19 && a.slice(i-19,i+1).every(x=>x.twii!=null) ? ma(a,i,20,x=>x.twii) : null;
+    if(r.ma20!=null){ let s=0; for(let k=i-19;k<=i;k++) s+=(a[k].small-r.ma20)**2; r.sd20 = Math.sqrt(s/20); }
+    r.slope5 = p && p.ma5!=null && r.ma5!=null ? r.ma5 - p.ma5 : null;
+    // 背離
+    if(i>=24 && r.twii!=null){
+      const win = a.slice(i-19,i+1).map(x=>x.twii).filter(v=>v!=null), recent = a.slice(i-2,i+1).map(x=>x.twii).filter(v=>v!=null);
+      const d5 = r.small - a[i-5].small;
+      let dv = null;
+      if(Math.max(...recent) >= Math.max(...win) && d5 < -1000 && r.ma5!=null && r.small < r.ma5) dv = "high";
+      else if(Math.min(...recent) <= Math.min(...win) && d5 > 1000 && r.ma5!=null && r.small > r.ma5) dv = "low";
+      // 同一段背離只標第一天(前 5 日已標過同類型就略過)
+      if(dv && !a.slice(i-5,i).some(x=>x.div===dv)) r.div = dv;
+    }
+  });
+  return a;
+}
+function detectBias(a){
+  const w = a.slice(-60); const neg = w.filter(r=>r.small<0).length/w.length, pos = w.filter(r=>r.small>0).length/w.length;
+  return {neg, pos, biased: neg>=0.85 || pos>=0.85, mean: w.reduce((s,r)=>s+r.small,0)/w.length};
+}
+const useRel = () => MODE==="rel" || (MODE==="auto" && BIAS && BIAS.biased);
+function judge(a){
+  const rel = useRel();
+  a.forEach((r,i)=>{
+    r.base = rel ? r.ma20 : 0;
+    r.above = r.base==null ? null : r.small > r.base;
+    const p = a[i-1], q = a[i-2];
+    r.cross = null;
+    if(p && q && r.above!=null && p.above!=null && q.above!=null && r.above===p.above && q.above!==p.above) r.cross = r.above ? "up" : "down";
+    r.ma5sig = r.ma5==null || r.slope5==null ? 0 : (r.small > r.ma5 && r.slope5 > 0) ? 1 : (r.small < r.ma5 && r.slope5 < 0) ? -1 : 0;
+    r.smallDir = r.ma5sig || (r.above==null ? 0 : r.above ? 1 : -1);
+    r.bigDir = rel ? (r.bigMa20==null ? 0 : r.big > r.bigMa20 ? 1 : -1) : (r.big > 0 ? 1 : -1);
+    r.quad = r.smallDir && r.bigDir ? (r.bigDir>0?"多":"空") + (r.smallDir>0?"多":"空") : null;
+    r.filter = r.above==null || r.idxMa20==null ? 0 : (r.above && r.twii > r.idxMa20) ? 1 : (!r.above && r.twii < r.idxMa20) ? -1 : 0;
+    r.boll = rel && r.sd20 ? (r.small > r.ma20 + 2*r.sd20 ? 1 : r.small < r.ma20 - 2*r.sd20 ? -1 : 0) : 0;
   });
 }
-function stance(r){
-  if(r.small>0 && r.big>0) return ["bull","同向偏多"];
-  if(r.small<0 && r.big<0) return ["bear","同向偏空"];
-  return ["mix", r.small>0 ? "小多大空" : "小空大多"];
-}
+function compute(){ ROWS = derive(RAW); BIAS = detectBias(ROWS); judge(ROWS); }
+
 function kpis(){
-  const r = ROWS[ROWS.length-1], [c,t] = stance(r);
-  // 小外資連續增減天數
+  const r = ROWS[ROWS.length-1];
   let streak = 0; for(let i=ROWS.length-1;i>0;i--){ const d = ROWS[i].dSmall; if(!d) break; if(streak===0) streak = Math.sign(d); else if(Math.sign(d)!==Math.sign(streak)) break; else streak += Math.sign(d); }
   const box = (k,v,d,extra="") => `<div class="kpi ${extra}"><div class="k">${k}</div><div class="v ${cls(v)}">${sgn(v)}</div><div class="d">${d}</div></div>`;
   $("kpis").innerHTML =
@@ -143,7 +242,35 @@ function kpis(){
     box("外資合計", r.fi, `日增減 <span class="${cls(r.dFi)}">${sgn(r.dFi)}</span>`) +
     box("投信", r.it, "多為槓反 ETF 被動部位") +
     box("前五大特定法人淨", r.l5, `買 ${fmt(r.b5)} / 賣 ${fmt(r.s5)}`) +
-    `<div class="kpi"><div class="k">大小外資方向</div><div class="v"><span class="tag ${c}" style="font-size:18px">${t}</span></div><div class="d">加權 ${r.twii!=null ? r.twii.toLocaleString("en-US",{maximumFractionDigits:0}) : "-"} <span class="${cls(r.dIdx)}">${r.dIdx!=null ? (r.dIdx>0?"+":"")+r.dIdx.toFixed(0) : ""}</span></div></div>`;
+    `<div class="kpi"><div class="k">加權指數</div><div class="v">${idxf(r.twii)}</div><div class="d"><span class="${cls(r.dIdx)}">${r.dIdx!=null?(r.dIdx>0?"+":"")+r.dIdx.toFixed(0):""}</span>　20日線 ${idxf(r.idxMa20)}</div></div>`;
+}
+function panel(){
+  const r = ROWS[ROWS.length-1], rel = useRel();
+  $("jdate").textContent = `（${r.d}，基準：${rel ? "小外資月均線" : "零軸"}${MODE==="auto" ? "・自動" : ""}）`;
+  const w = [];
+  if(BIAS.biased) w.push(`⚠ 零軸偏移：近 60 日小外資有 ${Math.round(Math.max(BIAS.neg,BIAS.pos)*100)}% 天數在${BIAS.neg>BIAS.pos?"負":"正"}值（平均 ${sgn(BIAS.mean)} 口），看零軸容易失效，${MODE==="zero" ? "建議改用「月均線」基準。" : "已改用月均線判讀。"}`);
+  if(r.settle) w.push(`⚠ 結算週：${r.settleDay ? "今天是結算日" : "接近本月結算日"}，轉倉易使數字失真，以下訊號先降權，結算後次一交易日再確認。`);
+  if(r.afterSettle) w.push(`ℹ 結算後次一交易日：籌碼重新歸位，可用今天的方向確認結算前的訊號。`);
+  $("warns").innerHTML = w.map(x=>`<div class="warn">${x}</div>`).join("");
+  // 四象限
+  const cell = (k) => { const [c,t,_] = QUAD[k]; return `<div class="qc ${c} ${r.quad===k?"on":""}"><b class="${c==="bull"?"up":c==="bear"?"down":""}">${t}</b>${k[0]==="多"?"大外資偏多":"大外資偏空"}・小外資${k[1]==="多"?"翻多":"翻空"}</div>`; };
+  $("quad").innerHTML = `<div></div><div class="h">小外資翻多 / 加碼多</div><div class="h">小外資翻空 / 減碼</div>
+    <div class="rh">大外資<br>偏多</div>${cell("多多")}${cell("多空")}<div class="rh">大外資<br>偏空</div>${cell("空多")}${cell("空空")}`;
+  const q = r.quad ? QUAD[r.quad] : null;
+  $("verdict").innerHTML = q ? `<div class="t ${q[0]==="bull"?"up":q[0]==="bear"?"down":""}">${q[1]}</div>${q[2]}${r.settle ? '<br><small style="color:var(--amber)">結算週，訊號降權</small>' : ""}` : `<div class="t">資料不足</div>`;
+  // 訊號
+  let lastCross = null; for(let i=ROWS.length-1;i>=0;i--) if(ROWS[i].cross){ lastCross = {i, r: ROWS[i]}; break; }
+  const days = lastCross ? ROWS.length-1-lastCross.i : null;
+  const base = rel ? `月均線 ${sgn(r.ma20)}` : "零軸";
+  let lastDiv = null; for(let i=ROWS.length-1;i>=Math.max(0,ROWS.length-10);i--) if(ROWS[i].div){ lastDiv = ROWS[i]; break; }
+  const s = [];
+  s.push(["分界位置", `${r.above ? '<span class="up">站在分界之上</span>' : '<span class="down">位於分界之下</span>'}　<small>小外資 ${sgn(r.small)}；分界＝${base}</small>`]);
+  s.push(["穿越確認", lastCross ? `${lastCross.r.cross==="up" ? '<span class="up">翻多確認</span>' : '<span class="down">翻空確認</span>'}　<small>${lastCross.r.d}（${days===0?"今天":days+" 個交易日前"}）連 2 日站穩${lastCross.r.settle?"・發生在結算週":""}</small>` : "<small>期間內無</small>"]);
+  s.push(["5 日均線", `${r.ma5sig>0 ? '<span class="up">站上且上揚 → 短線翻多</span>' : r.ma5sig<0 ? '<span class="down">跌破且下彎 → 短線偏空</span>' : '<span class="flat">整理（位置與斜率不一致）</span>'}　<small>5日均 ${sgn(r.ma5)}，斜率 ${sgn(r.slope5)}</small>`]);
+  s.push(["價量背離", lastDiv ? (lastDiv.div==="high" ? `<span style="color:var(--amber)">▼ 高檔背離</span>　<small>${lastDiv.d}：指數創 20 日高，小外資卻減碼，留意拉回</small>` : `<span style="color:var(--amber)">▲ 低檔背離</span>　<small>${lastDiv.d}：指數創 20 日低，小外資卻回補，留意止跌反彈</small>`) : "<small>近 10 日無</small>"]);
+  s.push(["雙重濾網", `${r.filter>0 ? '<span class="up">多方確認</span>' : r.filter<0 ? '<span class="down">空方確認</span>' : '<span style="color:var(--amber)">分歧</span>'}　<small>小外資${r.above?"在":"不在"}分界之上；加權 ${idxf(r.twii)} ${r.twii>r.idxMa20?"在":"在"} 20 日線 ${idxf(r.idxMa20)} ${r.twii>r.idxMa20?"之上":"之下"}</small>`]);
+  if(rel) s.push(["布林通道", `${r.boll>0 ? '<span class="up">超出上軌（極端多）</span>' : r.boll<0 ? '<span class="down">跌破下軌（極端空）</span>' : '<span class="flat">通道內</span>'}　<small>${sgn(r.ma20 - 2*r.sd20)} ～ ${sgn(r.ma20 + 2*r.sd20)}</small>`]);
+  $("sigs").innerHTML = s.map(([n,v])=>`<div class="sig"><div class="n">${n}</div><div>${v}</div></div>`).join("");
 }
 function niceTicks(lo, hi, n){
   const raw = (hi-lo)/n, p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw/p;
@@ -152,29 +279,35 @@ function niceTicks(lo, hi, n){
   return out;
 }
 function chart(){
+  const rel = useRel(); $("lgRel").style.display = rel ? "" : "none";
   const rows = RANGE ? ROWS.slice(-RANGE) : ROWS, n = rows.length;
-  const W = 1300, H = 560, L = 70, R = 70, T = 14, mid = 250, gap = 26, B = 40;
+  const W = 1300, H = 580, L = 70, R = 70, T = 18, mid = 250, gap = 26, B = 40;
   const pw = W-L-R, X = i => L + (i+0.5)/n*pw, bw = Math.max(1, pw/n*0.7);
-  // 上:加權指數
-  const ix = rows.map(r=>r.twii).filter(v=>v!=null);
-  const imin = Math.min(...ix), imax = Math.max(...ix), ipad = (imax-imin)*0.06 || 1;
+  const ix = rows.flatMap(r=>[r.twii, r.idxMa20]).filter(v=>v!=null);
+  const imin = Math.min(...ix), imax = Math.max(...ix), ipad = (imax-imin)*0.08 || 1;
   const IY = v => T + (1 - (v-(imin-ipad))/((imax+ipad)-(imin-ipad))) * (mid-T);
-  // 下:口數
-  const lo = Math.min(0, ...rows.flatMap(r=>[r.small,r.big,r.fi])), hi = Math.max(0, ...rows.flatMap(r=>[r.small,r.big,r.fi]));
-  const pad = (hi-lo)*0.06, y0 = mid+gap, y1 = H-B;
+  const vals = rows.flatMap(r=>[r.small,r.big,r.fi, ...(rel && r.sd20 ? [r.ma20+2*r.sd20, r.ma20-2*r.sd20] : [])]).filter(v=>v!=null);
+  const lo = Math.min(0, ...vals), hi = Math.max(0, ...vals), pad = (hi-lo)*0.06, y0 = mid+gap, y1 = H-B;
   const VY = v => y0 + (1 - (v-(lo-pad))/((hi+pad)-(lo-pad))) * (y1-y0);
   const o = [`<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="Noto Sans TC,Segoe UI,sans-serif">`];
+  // 結算週底色
+  rows.forEach((r,i)=>{ if(r.settle) o.push(`<rect x="${X(i)-pw/n/2}" y="${T}" width="${pw/n}" height="${y1-T}" fill="rgba(139,151,173,.13)"/>`); });
   for(const v of niceTicks(imin-ipad, imax+ipad, 5)){ o.push(`<line x1="${L}" x2="${W-R}" y1="${IY(v)}" y2="${IY(v)}" stroke="#222a3a"/><text x="${L-8}" y="${IY(v)+4}" fill="#8b97ad" font-size="12" text-anchor="end">${v.toLocaleString("en-US")}</text>`); }
   for(const v of niceTicks(lo-pad, hi+pad, 6)){ o.push(`<line x1="${L}" x2="${W-R}" y1="${VY(v)}" y2="${VY(v)}" stroke="${v===0?"#3a4560":"#222a3a"}"/><text x="${W-R+8}" y="${VY(v)+4}" fill="#8b97ad" font-size="12">${(v/1000).toLocaleString("en-US")}k</text>`); }
-  // x 月份標籤
   let lastM = "";
   rows.forEach((r,i)=>{ const m = r.d.slice(0,7); if(m!==lastM){ lastM = m; const step = n>300 ? 3 : n>130 ? 2 : 1; if(+m.slice(5)%step===0 || n<=130){ o.push(`<line x1="${X(i)}" x2="${X(i)}" y1="${T}" y2="${y1}" stroke="#1c2332"/><text x="${X(i)}" y="${H-16}" fill="#8b97ad" font-size="12" text-anchor="middle">${m.slice(2).replace("-","/")}</text>`); } } });
-  // 小外資柱
-  rows.forEach((r,i)=>{ const y = VY(Math.max(r.small,0)), h = Math.abs(VY(r.small)-VY(0)); o.push(`<rect x="${X(i)-bw/2}" y="${y}" width="${bw}" height="${Math.max(h,0.5)}" fill="${r.small>=0?"#ff4d4f":"#13c267"}" opacity=".85"/>`); });
-  const line = (f, c, w, Y) => { let d=""; rows.forEach((r,i)=>{ const v=f(r); if(v==null) return; d += (d?"L":"M")+X(i).toFixed(1)+","+Y(v).toFixed(1); }); return `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linejoin="round"/>`; };
-  o.push(line(r=>r.big, "#4da3ff", 2, VY), line(r=>r.fi, "#ffb020", 1.6, VY));
-  o.push(line(r=>r.twii, "#e6ebf2", 1.8, IY));
-  o.push(`<text x="${L}" y="${T+12}" fill="#8b97ad" font-size="12">加權指數</text><text x="${L}" y="${y0+12}" fill="#8b97ad" font-size="12">淨未平倉（千口）</text>`);
+  const line = (f, c, w, Y, dash="") => { let d="", pen=false; rows.forEach((r,i)=>{ const v=f(r); if(v==null){ pen=false; return; } d += (pen?"L":"M")+X(i).toFixed(1)+","+Y(v).toFixed(1); pen=true; }); return `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linejoin="round" ${dash?`stroke-dasharray="${dash}"`:""}/>`; };
+  // 布林帶
+  if(rel){ let up="", dn=""; rows.forEach((r,i)=>{ if(r.sd20==null) return; up += (up?"L":"M")+X(i).toFixed(1)+","+VY(r.ma20+2*r.sd20).toFixed(1); }); for(let i=n-1;i>=0;i--){ const r=rows[i]; if(r.sd20==null) continue; dn += "L"+X(i).toFixed(1)+","+VY(r.ma20-2*r.sd20).toFixed(1); } if(up) o.push(`<path d="${up}${dn}Z" fill="rgba(167,121,255,.12)" stroke="none"/>`); }
+  rows.forEach((r,i)=>{ const y = VY(Math.max(r.small,0)), h = Math.abs(VY(r.small)-VY(0)); o.push(`<rect x="${X(i)-bw/2}" y="${y}" width="${bw}" height="${Math.max(h,0.5)}" fill="${r.small>=0?"#ff4d4f":"#13c267"}" opacity="${r.settle?.45:.85}"/>`); });
+  o.push(line(r=>r.big, "#4da3ff", 2, VY), line(r=>r.fi, "#ffb020", 1.5, VY));
+  if(rel) o.push(line(r=>r.ma20, "#a779ff", 1.8, VY));
+  o.push(line(r=>r.ma5, "#ffffff", 1.4, VY, "4,3"));
+  // 穿越確認點
+  rows.forEach((r,i)=>{ if(r.cross) o.push(`<circle cx="${X(i)}" cy="${VY(r.small)}" r="4.5" fill="${r.cross==="up"?"#ff4d4f":"#13c267"}" stroke="#fff" stroke-width="1.5"/>`); });
+  o.push(line(r=>r.idxMa20, "#8b97ad", 1.2, IY, "5,4"), line(r=>r.twii, "#e6ebf2", 1.8, IY));
+  rows.forEach((r,i)=>{ if(r.div && r.twii!=null){ const hiD = r.div==="high"; o.push(`<text x="${X(i)}" y="${hiD ? IY(r.twii)-8 : IY(r.twii)+17}" fill="#ffb020" font-size="13" text-anchor="middle">${hiD?"▼":"▲"}</text>`); } });
+  o.push(`<text x="${L}" y="${T+2}" fill="#8b97ad" font-size="12">加權指數</text><text x="${L}" y="${y0+12}" fill="#8b97ad" font-size="12">淨未平倉（千口）　● 穿越確認</text>`);
   o.push(`<line id="cross" x1="0" x2="0" y1="${T}" y2="${y1}" stroke="#4da3ff" stroke-dasharray="3,3" visibility="hidden"/>`);
   o.push(`<rect id="hit" x="${L}" y="${T}" width="${pw}" height="${y1-T}" fill="transparent"/></svg>`);
   const box = $("chart"); box.querySelector("svg")?.remove(); box.insertAdjacentHTML("afterbegin", o.join(""));
@@ -184,11 +317,11 @@ function chart(){
     const p = pt.matrixTransform(svg.getScreenCTM().inverse());
     const i = Math.max(0, Math.min(n-1, Math.floor((p.x-L)/pw*n))), r = rows[i];
     cross.setAttribute("x1", X(i)); cross.setAttribute("x2", X(i)); cross.setAttribute("visibility","visible");
-    const [c,t] = stance(r);
-    tip.innerHTML = `<b>${r.d}</b>　<span class="tag ${c}">${t}</span><br>加權 <b>${r.twii!=null?r.twii.toLocaleString("en-US",{maximumFractionDigits:0}):"-"}</b> <span class="${cls(r.dIdx)}">${r.dIdx!=null?(r.dIdx>0?"+":"")+r.dIdx.toFixed(0):""}</span><br>
-      小外資 <b class="${cls(r.small)}">${sgn(r.small)}</b>（<span class="${cls(r.dSmall)}">${sgn(r.dSmall)}</span>）<br>
+    const q = r.quad ? QUAD[r.quad] : null;
+    tip.innerHTML = `<b>${r.d}</b>　${q ? `<span class="tag ${q[0]}">${q[1]}</span>` : ""}${r.settle?' <span class="tag mix">結算週</span>':""}<br>加權 <b>${idxf(r.twii)}</b> <span class="${cls(r.dIdx)}">${r.dIdx!=null?(r.dIdx>0?"+":"")+r.dIdx.toFixed(0):""}</span><br>
+      小外資 <b class="${cls(r.small)}">${sgn(r.small)}</b>（<span class="${cls(r.dSmall)}">${sgn(r.dSmall)}</span>）5日均 ${sgn(r.ma5)}<br>
       大外資 <b class="${cls(r.big)}">${sgn(r.big)}</b>（<span class="${cls(r.dBig)}">${sgn(r.dBig)}</span>）<br>
-      外資合計 ${sgn(r.fi)}　投信 ${sgn(r.it)}<br>五大特法淨 ${sgn(r.l5)}`;
+      外資合計 ${sgn(r.fi)}　投信 ${sgn(r.it)}<br>五大特法淨 ${sgn(r.l5)}${sigText(r) ? "<br>"+sigText(r) : ""}`;
     const bx = box.getBoundingClientRect(), x = e.clientX - bx.left, y = e.clientY - bx.top;
     tip.style.display = "block";
     tip.style.left = (x > bx.width/2 ? x - tip.offsetWidth - 14 : x + 14) + "px";
@@ -197,25 +330,35 @@ function chart(){
   svg.addEventListener("mousemove", move); svg.addEventListener("touchmove", move, {passive:true});
   svg.addEventListener("mouseleave", ()=>{ tip.style.display="none"; cross.setAttribute("visibility","hidden"); });
 }
+function sigText(r){
+  const t = [];
+  if(r.cross) t.push(`<span class="tag ${r.cross==="up"?"bull":"bear"}">${r.cross==="up"?"翻多確認":"翻空確認"}</span>`);
+  if(r.div) t.push(`<span class="tag mix">${r.div==="high"?"▼ 高檔背離":"▲ 低檔背離"}</span>`);
+  if(r.boll) t.push(`<span class="tag ${r.boll>0?"bull":"bear"}">${r.boll>0?"布林上軌外":"布林下軌外"}</span>`);
+  if(r.settleDay) t.push(`<span class="tag mix">結算日</span>`);
+  return t.join(" ");
+}
 function table(){
   const rows = ROWS.slice(-60).reverse();
-  $("tbl").innerHTML = `<thead><tr><th>日期</th><th>加權指數</th><th>漲跌</th><th>外資淨</th><th>投信淨</th><th>五大特法淨</th><th>大外資</th><th>大外資增減</th><th>小外資（甘乃準）</th><th>小外資增減</th><th>方向</th></tr></thead><tbody>` +
-    rows.map(r=>{ const [c,t] = stance(r); return `<tr><td>${r.d}</td><td>${r.twii!=null?r.twii.toLocaleString("en-US",{maximumFractionDigits:0}):"-"}</td>
+  $("tbl").innerHTML = `<thead><tr><th>日期</th><th>加權指數</th><th>漲跌</th><th>外資淨</th><th>投信淨</th><th>五大特法淨</th><th>大外資</th><th>大外資增減</th><th>小外資（甘乃準）</th><th>小外資增減</th><th>5日均</th><th>盤勢象限</th><th>訊號</th></tr></thead><tbody>` +
+    rows.map(r=>{ const q = r.quad ? QUAD[r.quad] : null; return `<tr${r.settle?' style="background:rgba(139,151,173,.07)"':""}><td>${r.d}</td><td>${idxf(r.twii)}</td>
       <td class="${cls(r.dIdx)}">${r.dIdx!=null?(r.dIdx>0?"+":"")+r.dIdx.toFixed(0):"-"}</td>
       <td class="${cls(r.fi)}">${sgn(r.fi)}</td><td class="${cls(r.it)}">${sgn(r.it)}</td><td class="${cls(r.l5)}">${sgn(r.l5)}</td>
       <td class="${cls(r.big)}">${sgn(r.big)}</td><td class="${cls(r.dBig)}">${sgn(r.dBig)}</td>
-      <td class="hl ${cls(r.small)}">${sgn(r.small)}</td><td class="hl ${cls(r.dSmall)}">${sgn(r.dSmall)}</td>
-      <td><span class="tag ${c}">${t}</span></td></tr>`; }).join("") + `</tbody>`;
+      <td class="hl ${cls(r.small)}">${sgn(r.small)}</td><td class="hl ${cls(r.dSmall)}">${sgn(r.dSmall)}</td><td class="${cls(r.ma5)}">${sgn(r.ma5)}</td>
+      <td>${q ? `<span class="tag ${q[0]}">${q[1]}</span>` : "-"}</td><td style="text-align:left">${sigText(r)}${r.settle && !r.settleDay ? '<span class="tag mix" style="opacity:.6">結算週</span>' : ""}</td></tr>`; }).join("") + `</tbody>`;
 }
+function renderAll(){ judge(ROWS); kpis(); panel(); chart(); table(); }
 (async function(){
   try{
     const j = await (await fetch("data.json?t=" + Date.now(), {cache:"no-store"})).json();
-    ROWS = derive(j.rows);
-    if(!ROWS.length) throw new Error("沒有資料");
+    RAW = j.rows; if(!RAW.length) throw new Error("沒有資料");
+    compute();
     $("meta").innerHTML = `最新交易日 <b>${ROWS[ROWS.length-1].d}</b>　·　共 ${ROWS.length} 個交易日　·　更新於 ${j.updated}（台灣時間）`;
-    kpis(); chart(); table();
+    document.querySelectorAll("#mode button").forEach(b=>{ b.classList.toggle("on", b.dataset.m===MODE); b.onclick=()=>{ MODE = b.dataset.m; localStorage.setItem("gann_mode", MODE); document.querySelectorAll("#mode button").forEach(x=>x.classList.toggle("on",x===b)); renderAll(); }; });
     document.querySelectorAll("#range button").forEach(b=>b.onclick=()=>{ document.querySelectorAll("#range button").forEach(x=>x.classList.toggle("on",x===b)); RANGE = +b.dataset.n; chart(); });
-  }catch(e){ $("meta").innerHTML = `<span class="err">資料讀取失敗：${e.message}</span>`; }
+    renderAll();
+  }catch(e){ $("meta").innerHTML = `<span class="err">資料讀取失敗：${e.message}</span>`; console.error(e); }
 })();
 </script>
 </body>
