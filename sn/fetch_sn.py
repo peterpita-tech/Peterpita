@@ -147,17 +147,27 @@ def us_universe():
     import io
     import pandas as pd
     out = []
-    for url, sym_col, name_col in (
-        ("https://en.wikipedia.org/wiki/List_of_S%26P_500_companies", "Symbol", "Security"),
-        ("https://en.wikipedia.org/wiki/Nasdaq-100", "Ticker", "Company"),
-    ):
+    for url in ("https://en.wikipedia.org/wiki/List_of_S%26P_500_companies",
+                "https://en.wikipedia.org/wiki/Nasdaq-100"):
         r = _get(url)
         if r is None:
             print(f"::warning::{url} 抓取失敗", flush=True)
             continue
         try:
             tabs = pd.read_html(io.StringIO(r.text))
-            tab = next(t for t in tabs if sym_col in t.columns and name_col in t.columns and len(t) > 90)
+            tab = sym_col = name_col = None
+            for t in tabs:   # 欄名會改版:代碼欄 Symbol / Ticker,名稱欄 Security / Company / Name
+                if isinstance(t.columns, pd.MultiIndex):
+                    t.columns = [c[-1] for c in t.columns]
+                cols = [str(c).strip() for c in t.columns]
+                t.columns = cols
+                s = next((c for c in cols if c in ("Symbol", "Ticker", "Ticker symbol")), None)
+                n = next((c for c in cols if c in ("Security", "Company", "Name", "Company name")), None)
+                if s and n and len(t) >= 90:
+                    tab, sym_col, name_col = t, s, n
+                    break
+            if tab is None:
+                raise ValueError("找不到成分股表格,表格欄位:" + " | ".join(",".join(map(str, t.columns))[:80] for t in tabs[:6]))
         except Exception as e:  # noqa: BLE001
             print(f"::warning::{url} 解析失敗:{e}", flush=True)
             continue
