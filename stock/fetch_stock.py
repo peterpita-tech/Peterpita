@@ -743,7 +743,7 @@ def merge(keep_watch):
 
 
 def main():
-    global LITE
+    global LITE, WORKERS
     ap = argparse.ArgumentParser()
     ap.add_argument("--add", default="")
     ap.add_argument("--only", default="")
@@ -774,6 +774,12 @@ def main():
         mine = [x for k, x in enumerate(uni) if k % n == i]
         names = {x["s"]: x["n"] for x in mine} | {s: nm for s, nm in rows if nm}
         ok, fail = run_list([x["s"] for x in mine], names, dumps)
+        if fail:   # 被限流的多半是一時的:等一下、放慢再補抓一次
+            print(f"[stock] {len(fail)} 檔失敗,90 秒後以 2 檔並行補抓", flush=True)
+            time.sleep(90)
+            WORKERS = 2
+            ok2, fail = run_list(fail, names, dumps)
+            ok += ok2
         print(f"[stock] 第 {i}/{n} 份完成 {len(ok)}/{len(mine)}", flush=True)
         if fail:
             print(f"[stock] 失敗 {len(fail)} 檔:{' '.join(fail[:80])}", flush=True)
