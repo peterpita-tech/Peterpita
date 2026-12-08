@@ -410,13 +410,14 @@ def main():
     names = dict(rows)
     todo = targets if targets is not None else [s for s, _ in rows]
     index, fail = dict(old), []
+    dumps = {s for s, _ in parse_items(a.dump)}
     for k, s in enumerate(todo, 1):
         try:
             d = fetch_one(s, names.get(s))
             (OUT / file_name(s)).write_text(json.dumps(d, ensure_ascii=False, separators=(",", ":"), default=str), encoding="utf-8")
             index[s] = summary_row(d)
             print(f"[stock] {k}/{len(todo)} {s} OK(財報 {len(d['annual'])} 年、同業 {len(d['industry']['peers'])}、新聞 {len(d['news'])})", flush=True)
-            if a.dump and code_of(s) == a.dump.upper() or s == a.dump.upper():
+            if s in dumps or code_of(s) in dumps:
                 print("DUMP_BEGIN" + json.dumps(d, ensure_ascii=False, default=str) + "DUMP_END", flush=True)
         except Exception as e:  # noqa: BLE001
             fail.append(s)
@@ -430,6 +431,8 @@ def main():
         {"updated": dt.datetime.now(TW).strftime("%Y-%m-%d %H:%M"), "tickers": tickers},
         ensure_ascii=False, separators=(",", ":"), default=str), encoding="utf-8")
     print(f"[stock] 完成 {len(todo) - len(fail)}/{len(todo)},清單共 {len(tickers)} 檔", flush=True)
+    if dumps:
+        print("DUMPIDX_BEGIN" + (OUT / "index.json").read_text(encoding="utf-8") + "DUMPIDX_END", flush=True)
 
 
 if __name__ == "__main__":
