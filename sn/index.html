@@ -147,7 +147,7 @@ function snSlotsUI(){
   for(const k of Object.keys(SNLIB)){ const g = /^\d/.test(k) ? "台股" : (SNLIB[k].mkt==="美股"||!SNLIB[k].mkt||SNLIB[k].mkt==="US") ? "美股" : SNLIB[k].mkt==="台股"||SNLIB[k].mkt==="TT" ? "台股" : "其他"; (groups[g] ||= []).push(k); }
   const optHtml = ["美股","台股","其他"].flatMap(g=>(groups[g]||[]).sort((a,b)=>a.localeCompare(b,"en",{numeric:true}))).map(o=>`<option value="${esc(o)}">${esc(SNLIB[o].name||"")}</option>`).join("");
   box.insertAdjacentHTML("beforeend", `<datalist id="snList">${optHtml}</datalist>
-    <div class="hint" style="margin:-4px 0 8px">直接打代碼：美股如 <code>NVDA</code>、台股如 <code>2330</code>。清單沒有的代碼會出現「新增」按鈕，自動抓股價。</div>`);
+    <div class="hint" style="margin:-4px 0 8px">直接打代碼或名稱：美股如 <code>NVDA</code>、台股如 <code>2330</code> 或 <code>台積電</code>。已內建全部台股（上市、上櫃、ETF）與美股 S&amp;P 500、Nasdaq 100、市值 100 億美元以上個股；其他代碼（例如日股、港股）才需要按「新增」。</div>`);
   for(let i=0;i<4;i++){
     box.insertAdjacentHTML("beforeend", `<div class="row2"><div class="field"><label for="snT${i}">標的 ${i+1}</label>
       <input type="text" id="snT${i}" list="snList" placeholder="代碼（空白=不用）" autocomplete="off" style="text-transform:uppercase"></div>
@@ -156,19 +156,28 @@ function snSlotsUI(){
   }
   for(let i=0;i<4;i++){
     const onCode = () => {
-      const raw = $(`snT${i}`).value.trim(), k = snNorm(raw), nm = raw.split(/\s+/).slice(1).join(" ");
+      let raw = $(`snT${i}`).value.trim(), k = snNorm(raw), nm = raw.split(/\s+/).slice(1).join(" ");
+      if(k && !SNLIB[k]){ const c = snByName(raw); if(c){ $(`snT${i}`).value = raw = c; k = c; nm = ""; } }
+      if(SNLIB[k] && $(`snT${i}`).value !== k && !raw.includes(" ")) $(`snT${i}`).value = k;
       if(raw.includes(" ")){ $(`snT${i}`).value = k; if(nm){ $(`snN${i}`).value = nm; $(`snN${i}`).dataset.auto="0"; } }
       if(!SNLIB[k] && !nm && $(`snN${i}`).dataset.auto==="1"){ $(`snN${i}`).value = ""; }
       if(SNLIB[k] && !nm && (!$(`snN${i}`).value || $(`snN${i}`).dataset.auto==="1")){ $(`snN${i}`).value = SNLIB[k].name||k; $(`snN${i}`).dataset.auto="1"; }
       snSlotMsg(i); snRender();
     };
     $(`snT${i}`).addEventListener("change", onCode);
-    $(`snT${i}`).addEventListener("input", ()=>{ const k=snNorm($(`snT${i}`).value); if(!k || SNLIB[k]) onCode(); else snSlotMsg(i); });
+    $(`snT${i}`).addEventListener("input", ()=>{ const k=snNorm($(`snT${i}`).value); if(!k || SNLIB[k]) onCode(); else snMsgSet(i, ""); });   // 打字途中不跳「新增」,離開欄位 / 按 Enter 才判斷
     $(`snN${i}`).addEventListener("input", ()=>{ $(`snN${i}`).dataset.auto="0"; snRender(); });
   }
 }
 function snMsgSet(i, h){ const m = $(`snM${i}`); m.dataset.h = h; m.innerHTML = h; }
-const snNorm = v => String(v||"").trim().split(/\s+/)[0].toUpperCase().replace(/\.(TW|TWO)$/,"");
+const snNorm = v => String(v||"").trim().split(/\s+/)[0].toUpperCase().replace(/\.(TW|TWO)$/,"").replace(/^([A-Z]{1,5})\.([A-Z])$/,"$1-$2");
+function snByName(raw){   // 打中文名稱(台積電)→ 代碼;完全相同優先,其次唯一開頭相同
+  const q = String(raw||"").trim().toUpperCase(); if(!q || /^[A-Z0-9.\-^=]+$/.test(q)) return null;
+  const ks = Object.keys(SNLIB), eq = ks.filter(k=>(SNLIB[k].name||"").toUpperCase()===q);
+  if(eq.length) return eq.sort((a,b)=>a.length-b.length)[0];
+  const st = ks.filter(k=>(SNLIB[k].name||"").toUpperCase().startsWith(q));
+  return st.length===1 ? st[0] : null;
+}
 const SN_REPO = "peterpita-tech/Peterpita";
 let SN_PENDING = JSON.parse(localStorage.getItem("sn_pending")||"{}");   // code -> {t, name}
 function snSlotMsg(i){
@@ -176,6 +185,7 @@ function snSlotMsg(i){
   let h = "";
   if(!k || SNLIB[k]) h = "";
   else if(SN_PENDING[k]) h = SN_PENDING[k].err ? `<span class="err">${esc(SN_PENDING[k].err)}</span> <a href="#" data-add="${i}">重試</a>` : `⏳ ${esc(k)} 抓取中…（約 2～4 分鐘，完成會自動帶入）`;
+  else if(!/^[A-Z0-9.\-^=]{1,15}$/.test(k)) h = `<span class="err">找不到「${esc($(`snT${i}`).value.trim())}」，請打代碼（例如 2330、NVDA）</span>`;
   else h = `清單裡沒有 <b>${esc(k)}</b>　<button class="sec" data-add="${i}" style="padding:3px 10px;font-size:12.5px">＋ 新增並抓股價</button>`;
   if(m.dataset.h === h) return;          // 內容沒變就不重畫,避免按鈕在點擊瞬間被換掉
   m.dataset.h = h; m.innerHTML = h;
