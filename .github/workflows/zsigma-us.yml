@@ -23,6 +23,7 @@ on:
       - "patterns/**"
       - "sn/**"
       - "gann/**"
+      - "stock/index.html"
       - ".github/workflows/zsigma-us.yml"
 
 permissions:
@@ -153,6 +154,14 @@ jobs:
           key: gann-out-${{ github.run_id }}
           restore-keys: gann-out-
 
+      # 個股分析資料由 stock.yml 另外抓
+      - name: 取得個股分析資料
+        uses: actions/cache/restore@v4
+        with:
+          path: stock/data
+          key: stock-out-${{ github.run_id }}
+          restore-keys: stock-out-
+
       # 沒更新(或失敗)的市場沿用網站上目前的版本
       - name: 準備網站檔案
         env:
@@ -163,7 +172,7 @@ jobs:
           STRAT: ${{ hashFiles('strategies/策略選股.html') != '' && 'success' || 'missing' }}
           STRAT_US: ${{ hashFiles('strategies-us/策略選股_美股.html') != '' && 'success' || 'missing' }}
         run: |
-          mkdir -p _site/tw _site/news _site/strategies _site/strategies-us _site/patterns _site/sn _site/gann
+          mkdir -p _site/tw _site/news _site/strategies _site/strategies-us _site/patterns _site/sn _site/gann _site/stock
           touch _site/.nojekyll
           if [ "$US" = success ]; then
             cp "zsigma-us/籌碼結構掃描_美股.html" _site/index.html
@@ -205,6 +214,9 @@ jobs:
           else curl -fsSL "$SITE/gann/data.json" -o _site/gann/data.json || echo "::warning::甘乃準指標資料不存在"; fi
           cp sn/index.html _site/sn/index.html
           if [ -f sn/data/index.json ]; then cp -r sn/data _site/sn/data; else echo "::warning::SN 股價資料不存在"; fi
+          cp stock/index.html _site/stock/index.html
+          if [ -f stock/data/index.json ]; then cp -r stock/data _site/stock/data
+          else (cd stock && python fetch_stock.py --mirror "$SITE/stock/" && cp -r data ../_site/stock/data) || echo "::warning::個股分析資料不存在"; fi
           if [ "$US" != success ] && [ "$TW" != success ] && [ "$NEWS" != success ] && [ "$STRAT" != success ]; then
             echo "::error::這次沒有任何市場更新成功"; exit 1
           fi
