@@ -51,6 +51,7 @@ jobs:
           cache-dependency-path: |
             zsigma-us/requirements.txt
             strategies/requirements.txt
+            sn/requirements.txt
 
       # 排程只更新對應市場;手動執行 / push 兩個都更新
       - name: 決定要更新哪個市場
@@ -78,7 +79,7 @@ jobs:
           esac
 
       - name: 安裝套件
-        run: pip install -r zsigma-us/requirements.txt
+        run: pip install -r zsigma-us/requirements.txt -r sn/requirements.txt
 
       - name: 美股:抓資料並計算指標
         id: us
@@ -116,9 +117,9 @@ jobs:
         working-directory: sn
         run: |
           if [ "${{ steps.plan.outputs.sn }}" = true ]; then
-            python fetch_sn.py || python fetch_sn.py --mirror "$SITE/sn/"
+            python fetch_sn.py --universe --prev "$SITE/sn/" || python fetch_sn.py --mirror "$SITE/sn/"
           else
-            python fetch_sn.py --mirror "$SITE/sn/" || python fetch_sn.py
+            python fetch_sn.py --mirror "$SITE/sn/" || python fetch_sn.py --universe
           fi
 
       # 重大訊息每次都更新;OpenAPI 只給當天資料,和網站上的上一版合併累積歷史
