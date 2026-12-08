@@ -625,30 +625,58 @@ def plan(n, market):
             f.write("shards=" + json.dumps(list(range(n))) + "\n")
 
 
-def run_list(todo, names, dumps=()):
-    ok, fail = [], []
+WORKERS = 4          # 每台機器同時抓幾檔
+ONE_TIMEOUT = 180    # 單檔超過幾秒就放棄(Yahoo 偶爾整個請求卡住)
+
+
+def _one(s, names, dumps):
     t0 = time.time()
-    for k, s in enumerate(todo, 1):
-        for attempt in range(2):
+    for attempt in range(2):
+        try:
+            d = fetch_one(s, names.get(s))
+            (OUT / file_name(s)).write_text(json.dumps(d, ensure_ascii=False, separators=(",", ":"), default=str), encoding="utf-8")
+            if s in dumps or code_of(s) in dumps:
+                print("DUMP_BEGIN" + json.dumps(d, ensure_ascii=False, default=str) + "DUMP_END", flush=True)
+            return f"財報 {len(d['annual'])} 年、新聞 {len(d['news'])}、{time.time() - t0:.0f}s"
+        except Exception as e:  # noqa: BLE001
+            if attempt == 0 and re.search(r"Too Many|429|rate|timed out|Connection", str(e), re.I):
+                time.sleep(30)
+                continue
+            raise
+
+
+def run_list(todo, names, dumps=()):
+    from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
+    ok, fail, hung = [], [], 0
+    t0 = time.time()
+    pool = ThreadPoolExecutor(WORKERS + 8)
+    queue, live, k = list(todo), {}, 0
+    while queue or live:
+        while queue and len(live) < WORKERS:
+            s = queue.pop(0)
+            live[pool.submit(_one, s, names, dumps)] = (s, time.time())
+        done, _ = wait(list(live), timeout=5, return_when=FIRST_COMPLETED)
+        for f in done:
+            s, _t = live.pop(f)
+            k += 1
             try:
-                d = fetch_one(s, names.get(s))
-                (OUT / file_name(s)).write_text(json.dumps(d, ensure_ascii=False, separators=(",", ":"), default=str), encoding="utf-8")
+                msg = f.result()
                 ok.append(s)
-                if k % 20 == 0 or len(todo) < 60:
-                    print(f"[stock] {k}/{len(todo)} {s} OK(財報 {len(d['annual'])} 年、新聞 {len(d['news'])})"
-                          f" 已用 {time.time() - t0:.0f}s", flush=True)
-                if s in dumps or code_of(s) in dumps:
-                    print("DUMP_BEGIN" + json.dumps(d, ensure_ascii=False, default=str) + "DUMP_END", flush=True)
-                break
+                if k % 20 == 0 or len(todo) < 60 or "s" in msg and int(msg.rsplit("、", 1)[1][:-1]) > 60:
+                    print(f"[stock] {k}/{len(todo)} {s} OK({msg}) 已用 {time.time() - t0:.0f}s", flush=True)
             except Exception as e:  # noqa: BLE001
-                msg = str(e)
-                if attempt == 0 and re.search(r"Too Many|429|rate|timed out|Connection", msg, re.I):
-                    time.sleep(30)
-                    continue
                 fail.append(s)
-                print(f"  {s} 失敗:{msg[:160]}", flush=True)
-                break
-        time.sleep(0.2)
+                print(f"  {s} 失敗:{str(e)[:160]}", flush=True)
+        for f, (s, ts) in list(live.items()):
+            if time.time() - ts > ONE_TIMEOUT:   # 卡住:放棄這檔,執行緒留在背景
+                live.pop(f)
+                k += 1
+                hung += 1
+                fail.append(s)
+                print(f"  {s} 超過 {ONE_TIMEOUT}s 放棄", flush=True)
+                if hung % 8 == 0:   # 卡住的執行緒占滿就換新的執行緒池
+                    pool = ThreadPoolExecutor(WORKERS + 8)
+    pool.shutdown(wait=False, cancel_futures=True)
     return ok, fail
 
 
@@ -792,4 +820,10 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    rc = 0
+    try:
+        main()
+    except SystemExit as e:
+        rc = e.code if isinstance(e.code, int) else (0 if e.code is None else (print(e.code, flush=True) or 1))
+    sys.stdout.flush()
+    os._exit(rc)   # 不等背景中卡住的請求
