@@ -25,6 +25,78 @@ TW = dt.timezone(dt.timedelta(hours=8))
 PEERS = 8
 _PEER_CACHE = {}
 PEER_OVERRIDE = {}   # tickers.csv 第三欄:自訂同業(以 | 分隔)
+GROUP_OVERRIDE = {}  # tickers.csv 第四欄:族群代號(見 GROUPS)
+_TR_CACHE = {}
+
+# 各族群常態合理前瞻本益比(Forward P/E)區間;網頁 index.html 有同一份表與說明
+GROUPS = {
+    "saas": ("IC 設計 / 矽智財 / 軟體 SaaS", 25, 45),
+    "foundry": ("先進晶圓代工 / 半導體設備與耗材", 18, 30),
+    "ai": ("AI 伺服器 / 關鍵零組件", 15, 28),
+    "mature": ("成熟電子代工 / PC 週邊 / 成熟製程", 10, 16),
+    "staples": ("必需消費 / 食品 / 零售通路", 15, 22),
+    "util": ("公用事業 / 電信", 12, 18),
+    "fin": ("金融保險", 8, 15),
+    "cyc": ("景氣循環股", 8, 15),
+    "const": ("建材營造 / 資產股", 6, 15),
+    "med": ("醫材 / 醫療通路", 15, 25),
+    "bio": ("新藥研發", None, None),
+    "platform": ("大型科技平台 / 網路服務(補充)", 20, 30),
+}
+IND_GROUP = [  # Yahoo 產業 → 族群(由上往下找第一個符合)
+    (r"Software|Information Technology Services", "saas"),
+    (r"Semiconductor Equipment|Semiconductor Materials", "foundry"),
+    (r"Memory|Steel|Marine Shipping|Chemicals|Aluminum|Copper|Oil & Gas|Coal|Paper|Lumber|Airlines|Agricultural Inputs|Other Industrial Metals", "cyc"),
+    (r"Semiconductors", "saas"),
+    (r"Computer Hardware|Electronic Components|Communication Equipment|Electrical Equipment|Scientific & Technical", "ai"),
+    (r"Consumer Electronics|Electronics & Computer Distribution|Auto Parts", "mature"),
+    (r"Grocery|Packaged Foods|Beverages|Discount Stores|Household|Tobacco|Confectioners|Farm Products|Food Distribution|Pharmaceutical Retailers", "staples"),
+    (r"Utilities|Telecom", "util"),
+    (r"Bank|Insurance|Capital Markets|Credit Services|Asset Management|Financial", "fin"),
+    (r"Building|Construction|Real Estate|REIT|Engineering", "const"),
+    (r"Biotechnology|Drug Manufacturers - Specialty", "bio"),
+    (r"Medical|Diagnostics|Health|Drug Manufacturers", "med"),
+    (r"Internet|Entertainment|Auto Manufacturers|Advertising|Specialty Retail|Travel|Restaurants", "platform"),
+]
+
+
+def infer_group(sym, info):
+    if sym in GROUP_OVERRIDE and GROUP_OVERRIDE[sym] in GROUPS:
+        return GROUP_OVERRIDE[sym]
+    ind = info.get("industry") or ""
+    for pat, g in IND_GROUP:
+        if re.search(pat, ind, re.I):
+            return g
+    return "mature" if info.get("sector") == "Technology" else "platform"
+
+
+def translate(texts):
+    """Google 翻譯(免金鑰端點)英翻繁中;失敗就回傳 None。已是中文的不翻。"""
+    import requests
+    out = []
+    for s in texts:
+        s = (s or "").strip()
+        if not s or re.search(r"[\u4e00-\u9fff]", s):
+            out.append(None)
+            continue
+        if s in _TR_CACHE:
+            out.append(_TR_CACHE[s])
+            continue
+        zh = None
+        for k in range(2):
+            try:
+                r = requests.post("https://translate.googleapis.com/translate_a/single",
+                                  params={"client": "gtx", "sl": "auto", "tl": "zh-TW", "dt": "t"},
+                                  data={"q": s}, timeout=20)
+                if r.ok:
+                    zh = "".join(seg[0] for seg in r.json()[0] if seg and seg[0])
+                    break
+            except Exception:  # noqa: BLE001
+                time.sleep(2)
+        _TR_CACHE[s] = zh
+        out.append(zh)
+        time.sleep(0.15)
+    return out
 
 
 # ---------------------------------------------------------------- 清單
@@ -37,12 +109,19 @@ def read_list():
         rows.append((parts[0].upper(), parts[1] if len(parts) > 1 else ""))
         if len(parts) > 2 and parts[2]:
             PEER_OVERRIDE[parts[0].upper()] = [x.strip().upper() for x in parts[2].split("|") if x.strip()]
+        if len(parts) > 3 and parts[3]:
+            GROUP_OVERRIDE[parts[0].upper()] = parts[3].lower()
     return rows
 
 
 def write_list(rows):
     head = [l for l in LIST.read_text(encoding="utf-8").splitlines() if l.lstrip().startswith("#")]
-    body = [f"{s},{n}" + (f",{'|'.join(PEER_OVERRIDE[s])}" if s in PEER_OVERRIDE else "") for s, n in rows]
+    def line(s, n):
+        extra = ["|".join(PEER_OVERRIDE.get(s, [])), GROUP_OVERRIDE.get(s, "")]
+        while extra and not extra[-1]:
+            extra.pop()
+        return ",".join([s, n] + extra)
+    body = [line(s, n) for s, n in rows]
     LIST.write_text("\n".join(head + body) + "\n", encoding="utf-8")
 
 
@@ -171,6 +250,19 @@ def estimates(t, fx_est):
                          "high": r4((num(r.get("high")) or 0) * m, 2) if num(r.get("high")) is not None else None,
                          "n": num(r.get("numberOfAnalysts")), "growth": r4(r.get("growth"))})
         out[key] = rows
+    try:   # EPS 預估修正(現在 vs 7/30/90 天前)
+        tr = t.eps_trend
+        if tr is not None and not tr.empty:
+            out["epsTrend"] = [{"period": str(p), "now": r4(r.get("current")), "d7": r4(r.get("7daysAgo")),
+                                "d30": r4(r.get("30daysAgo")), "d90": r4(r.get("90daysAgo"))} for p, r in tr.iterrows()]
+    except Exception:  # noqa: BLE001
+        pass
+    try:   # 長期成長率(LTG)
+        ge = t.growth_estimates
+        if ge is not None and "LTG" in ge.index:
+            out["ltg"] = r4(ge.loc["LTG"].get("stockTrend"))
+    except Exception:  # noqa: BLE001
+        pass
     return out
 
 
@@ -190,7 +282,10 @@ def news(t):
         ts = c.get("pubDate") or c.get("displayTime")
         if not ts and c.get("providerPublishTime"):
             ts = dt.datetime.fromtimestamp(c["providerPublishTime"], dt.timezone.utc).isoformat()
-        out.append({"t": title, "pub": pub, "url": url, "ts": ts, "sum": (c.get("summary") or "")[:400]})
+        out.append({"t": title, "pub": pub, "url": url, "ts": ts, "sum": re.sub(r"\s+", " ", c.get("summary") or "")[:400]})
+    zh = translate([x["t"] for x in out] + [x["sum"] for x in out])
+    for i, x in enumerate(out):
+        x["tz"], x["sz"] = zh[i], zh[len(out) + i]
     return out
 
 
@@ -316,7 +411,7 @@ def fetch_one(sym, name):
         "quote": q, "bs": bs, "annual": annual, "quarterly": quarterly, "est": est,
         "targets": {k: num(pt.get(k)) for k in ("current", "mean", "median", "high", "low")} | {"n": num(info.get("numberOfAnalystOpinions"))},
         "rec": rec, "recKey": info.get("recommendationKey"),
-        "industry": industry(info, sym), "news": news(t), "ohlcv": px,
+        "industry": industry(info, sym), "news": news(t), "ohlcv": px, "group": infer_group(sym, info),
     }
 
 
@@ -331,7 +426,11 @@ def summary_row(d):
     med = peers[len(peers) // 2] if peers else None
     rc = d["rec"]; tot = sum(rc.values()) if rc else 0
     tgt = d["targets"].get("mean")
-    return {"symbol": d["symbol"], "code": d["code"], "name": d["name"], "mkt": d["mkt"], "ccy": d["ccy"],
+    e1 = next((r["avg"] for r in d["est"].get("eps", []) if r["period"] == "+1y"), None)
+    fpe1 = r4(last / e1, 2) if e1 and e1 > 0 else None
+    g = GROUPS.get(d.get("group"), (None, None, None))
+    pos = None if fpe1 is None or g[1] is None else ("低於" if fpe1 < g[1] else "高於" if fpe1 > g[2] else "區間內")
+    return {"group": d.get("group"), "fpe1": fpe1, "fairLo": g[1], "fairHi": g[2], "pos": pos,"symbol": d["symbol"], "code": d["code"], "name": d["name"], "mkt": d["mkt"], "ccy": d["ccy"],
             "file": file_name(d["symbol"]), "price": last, "chg": r4(last / prev - 1) if prev else None,
             "mcap": q.get("mcap"), "mcapUsd": q["mcap"] * d.get("usd", 1.0) if q.get("mcap") else None, "evEbit": r4(ev / ebit_ttm, 2) if ev and ebit_ttm and ebit_ttm > 0 else None,
             "peerEvEbit": med, "fpe": q.get("fpe"), "tgt": tgt, "upside": r4(tgt / last - 1) if tgt and last else None,
