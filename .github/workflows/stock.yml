@@ -1,13 +1,18 @@
 name: 個股分析資料
 
-# 抓個股價量、基本面、分析師預估、同業與新聞 → 存 cache → 觸發網站發布(只發布)。
-# 網頁上打清單沒有的代碼時,會用 workflow_dispatch 帶 add 參數觸發,只抓那幾檔併入。
+# 抓全部美股(市值 ≥ 10 億美元)與台股上市櫃的價量、基本面、分析師預估與新聞 → 同業從全市場資料重算 → 存 cache → 觸發網站發布。
+# 排程:台股收盤後抓台股、美股收盤後抓美股;20 台機器平行抓,最後一台合併。
+# 網頁上打清單沒有的代碼時,會用 workflow_dispatch 帶 add 參數觸發,只抓那幾檔併入(quick)。
 on:
   schedule:
     - cron: "50 21 * * 1-5"   # 台灣 05:50(美股收盤後)
     - cron: "50 7 * * 1-5"    # 台灣 15:50(台股收盤後)
   workflow_dispatch:
     inputs:
+      market:
+        description: "全市場重抓:all / us / tw"
+        required: false
+        default: "all"
       add:
         description: "新增標的(例:CRWV, 2603 長榮)"
         required: false
@@ -26,7 +31,7 @@ on:
       - "stock/tickers.csv"
       - ".github/workflows/stock.yml"
 
-run-name: "個股分析資料 ${{ inputs.add }}${{ inputs.only }}"
+run-name: "個股分析資料 ${{ inputs.add }}${{ inputs.only }}${{ inputs.market }}"
 
 permissions:
   contents: write         # 新增標的時寫回 tickers.csv
@@ -40,27 +45,25 @@ env:
   SITE: https://peterpita-tech.github.io/Peterpita
 
 jobs:
-  build:
+  # ---------- 只抓幾檔(網頁新增標的 / 除錯)
+  quick:
+    if: inputs.add != '' || inputs.only != ''
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: stock/requirements.txt
-
       - run: pip install -r stock/requirements.txt
-
       - name: 取得上一版資料
         uses: actions/cache/restore@v4
         with:
           path: stock/data
           key: stock-out-${{ github.run_id }}
           restore-keys: stock-out-
-
       - name: 抓資料
         working-directory: stock
         env:
@@ -69,9 +72,7 @@ jobs:
           DUMP: ${{ inputs.dump }}
         run: |
           if [ -n "$ADD" ]; then python fetch_stock.py --add "$ADD" --prev "$SITE/stock/" --dump "$DUMP"
-          elif [ -n "$ONLY" ]; then python fetch_stock.py --only "$ONLY" --prev "$SITE/stock/" --dump "$DUMP"
-          else python fetch_stock.py --dump "$DUMP"; fi
-
+          else python fetch_stock.py --only "$ONLY" --prev "$SITE/stock/" --dump "$DUMP"; fi
       - name: 寫回標的清單
         if: inputs.add != ''
         run: |
@@ -79,13 +80,118 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add stock/tickers.csv
           git diff --cached --quiet || { git commit -m "個股分析:新增 ${{ inputs.add }}" && git push; }
-
       - name: 保存資料
         uses: actions/cache/save@v4
         with:
           path: stock/data
           key: stock-out-${{ github.run_id }}
+      - name: 觸發網站發布
+        if: github.ref_name == github.event.repository.default_branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run zsigma-us.yml --ref "${{ github.ref_name }}" -f markets=none
 
+  # ---------- 全市場:排清單 → 20 份平行抓 → 合併
+  plan:
+    if: inputs.add == '' && inputs.only == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      shards: ${{ steps.p.outputs.shards }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: stock/requirements.txt
+      - run: pip install -r stock/requirements.txt
+      - id: p
+        working-directory: stock
+        env:
+          SCHED: ${{ github.event.schedule }}
+          MKT: ${{ inputs.market }}
+        run: |
+          case "$SCHED" in "50 7 * * 1-5") M=tw;; "50 21 * * 1-5") M=us;; *) M=${MKT:-all};; esac
+          python fetch_stock.py --plan 20 --market "$M"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stock-universe
+          path: stock/data/universe.json
+          retention-days: 2
+
+  shard:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        i: ${{ fromJSON(needs.plan.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: stock/requirements.txt
+      - run: pip install -r stock/requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: stock-universe
+          path: stock/data
+      - name: 抓第 ${{ matrix.i }} 份
+        working-directory: stock
+        env:
+          DUMP: ${{ inputs.dump }}
+        run: timeout 160m python fetch_stock.py --shard "${{ matrix.i }}/20" --dump "$DUMP" || echo "::warning::第 ${{ matrix.i }} 份未完整結束"
+      - run: rm -f stock/data/universe.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stock-shard-${{ matrix.i }}
+          path: stock/data/
+          retention-days: 2
+          if-no-files-found: ignore
+
+  merge:
+    needs: [plan, shard]
+    if: always() && needs.plan.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: stock/requirements.txt
+      - run: pip install -r stock/requirements.txt
+      - name: 取得上一版資料
+        uses: actions/cache/restore@v4
+        with:
+          path: stock/data
+          key: stock-out-${{ github.run_id }}
+          restore-keys: stock-out-
+      - name: 放入這次抓到的資料
+        uses: actions/download-artifact@v4
+        with:
+          pattern: stock-shard-*
+          path: stock/data
+          merge-multiple: true
+      - name: 合併、重算同業
+        working-directory: stock
+        env:
+          DUMP: ${{ inputs.dump }}
+        run: |
+          ls data | wc -l
+          python fetch_stock.py --merge --dump "$DUMP"
+          du -sh data
+      - name: 保存資料
+        uses: actions/cache/save@v4
+        with:
+          path: stock/data
+          key: stock-out-${{ github.run_id }}
       - name: 觸發網站發布
         if: github.ref_name == github.event.repository.default_branch
         env:
