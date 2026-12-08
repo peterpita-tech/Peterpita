@@ -147,7 +147,7 @@ function snSlotsUI(){
   for(const k of Object.keys(SNLIB)){ const g = /^\d/.test(k) ? "台股" : (SNLIB[k].mkt==="美股"||!SNLIB[k].mkt||SNLIB[k].mkt==="US") ? "美股" : SNLIB[k].mkt==="台股"||SNLIB[k].mkt==="TT" ? "台股" : "其他"; (groups[g] ||= []).push(k); }
   const optHtml = ["美股","台股","其他"].flatMap(g=>(groups[g]||[]).sort((a,b)=>a.localeCompare(b,"en",{numeric:true}))).map(o=>`<option value="${esc(o)}">${esc(SNLIB[o].name||"")}</option>`).join("");
   box.insertAdjacentHTML("beforeend", `<datalist id="snList">${optHtml}</datalist>
-    <div class="hint" style="margin:-4px 0 8px">直接打代碼或名稱：美股如 <code>NVDA</code>、台股如 <code>2330</code> 或 <code>台積電</code>。已內建全部台股（上市、上櫃、ETF）與美股 S&amp;P 500、Nasdaq 100；其他代碼（例如日股、港股）才需要按「新增」。</div>`);
+    <div class="hint" style="margin:-4px 0 8px">直接打代碼或名稱：美股如 <code>NVDA</code>、台股如 <code>2330</code> 或 <code>台積電</code>。已內建全部台股（上市、上櫃、ETF）與美股 S&amp;P 500、Nasdaq 100、市值 100 億美元以上個股；其他代碼（例如日股、港股）才需要按「新增」。</div>`);
   for(let i=0;i<4;i++){
     box.insertAdjacentHTML("beforeend", `<div class="row2"><div class="field"><label for="snT${i}">標的 ${i+1}</label>
       <input type="text" id="snT${i}" list="snList" placeholder="代碼（空白=不用）" autocomplete="off" style="text-transform:uppercase"></div>
