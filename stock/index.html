@@ -605,7 +605,7 @@ function fundEst(){
   const tr = d.est.epsTrend || [], lab = {"0y":`FY${d.fy0+1}E`, "+1y":`FY${d.fy0+2}E`};
   const rv = tr.filter(x=>lab[x.period] && x.now!=null).map(x=>`${lab[x.period]} EPS ${fx(x.now,2)}，30 天前 ${fx(x.d30,2)}、90 天前 ${fx(x.d90,2)}（${x.d90 ? (x.now>=x.d90?"上修 ":"下修 ")+pc(Math.abs(x.now/x.d90-1),1) : "-"}）`);
   $("fRev").innerHTML = (rv.length ? `<p>預估修正：${rv.join("；")}。</p>` : "") +
-    `<p>FY${new Date().getFullYear()}～${new Date().getFullYear()+1} 為 Yahoo Finance 分析師共識；FY${new Date().getFullYear()+2}E 免費資料沒有共識值，是延續前一年成長率並打 7 折的推估（可在估值區改成長率假設）。${d.est.ltg!=null ? `Yahoo 長期成長率（LTG）${pc(d.est.ltg)}。` : ""}</p>`;
+    `<p>${[["實際","已公布財報"],["預估","Yahoo Finance 分析師共識"],["推估","免費資料沒有共識值，延續前一年成長率並打 7 折的推估（可在估值區改成長率假設）"]].map(([k,s])=>{ const yy = ys.filter(x=>x.kind===k).map(x=>"FY"+x.y); return yy.length ? `${yy.join("、")} 為${s}` : ""; }).filter(Boolean).join("；")}。${d.est.ltg!=null ? `Yahoo 長期成長率（LTG）${pc(d.est.ltg)}。` : ""}</p>`;
 }
 
 // ------------------------------------------------------------------ 基本面
