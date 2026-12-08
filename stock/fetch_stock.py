@@ -297,6 +297,36 @@ def news(t):
     return out
 
 
+def news_google(q):
+    """Google News RSS(繁中):台股在 Yahoo 幾乎沒有新聞,用中文名搜尋近一個月的新聞。"""
+    import email.utils
+    import requests
+    import xml.etree.ElementTree as ET
+    out = []
+    try:
+        r = requests.get("https://news.google.com/rss/search", params={"q": f"{q} when:30d", "hl": "zh-TW", "gl": "TW", "ceid": "TW:zh-Hant"},
+                         headers=UA, timeout=20)
+        if not r.ok:
+            return out
+        for it in ET.fromstring(r.content).iter("item"):
+            title = (it.findtext("title") or "").strip()
+            src = (it.findtext("source") or "").strip()
+            if src and title.endswith(" - " + src):
+                title = title[: -len(src) - 3]
+            try:
+                ts = email.utils.parsedate_to_datetime(it.findtext("pubDate")).isoformat()
+            except Exception:  # noqa: BLE001
+                ts = None
+            if title:
+                out.append({"t": title, "pub": src, "url": it.findtext("link"), "ts": ts, "sum": ""})
+            if len(out) >= 12:
+                break
+    except Exception as e:  # noqa: BLE001
+        print(f"  Google 新聞失敗:{e}", flush=True)
+    out.sort(key=lambda x: x["ts"] or "", reverse=True)
+    return out
+
+
 def peer_info(sym):
     import yfinance as yf
     if sym in _PEER_CACHE:
@@ -396,6 +426,11 @@ def fetch_one(sym, name):
             rec = {k: int(num(r0.get(k)) or 0) for k in ("strongBuy", "buy", "hold", "sell", "strongSell")}
     except Exception:  # noqa: BLE001
         pass
+    nws = news(t)
+    if len(nws) < 3 and sym.endswith((".TW", ".TWO")):
+        nm = re.sub(r"[-*]?(KY|DR)$", "", (name or info.get("shortName") or code_of(sym)).strip())
+        g = news_google(f"{nm} {code_of(sym)}") or news_google(nm)
+        nws = g or nws
     q = {
         "price": num(info.get("currentPrice") or info.get("regularMarketPrice")) or px[-1][4],
         "mcap": num(info.get("marketCap")), "ev": num(info.get("enterpriseValue")),
@@ -426,7 +461,7 @@ def fetch_one(sym, name):
         "quote": q, "bs": bs, "annual": annual, "quarterly": quarterly, "est": est,
         "targets": {k: num(pt.get(k)) for k in ("current", "mean", "median", "high", "low")} | {"n": num(info.get("numberOfAnalystOpinions"))},
         "rec": rec, "recKey": info.get("recommendationKey"),
-        "industry": industry(info, sym), "news": news(t), "ohlcv": px, "group": infer_group(sym, info),
+        "industry": industry(info, sym), "news": nws, "ohlcv": px, "group": infer_group(sym, info),
     }
 
 
