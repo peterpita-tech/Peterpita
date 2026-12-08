@@ -39,6 +39,7 @@
 
   /* ---------- 指令列 */
   .cmd{display:grid;grid-template-columns:1fr auto;gap:18px;align-items:end;padding:30px 0 10px}
+  @media (max-width:900px){ .cmd{grid-template-columns:1fr} .search{min-width:0} .wrap{padding:0 16px 40px} .brand{flex-direction:column;gap:2px} }
   .cmd h1{margin:0;font-weight:900;font-size:clamp(30px,3.6vw,50px);line-height:1.1;color:var(--hi);letter-spacing:.02em}
   .cmd h1 em{font-style:normal;color:var(--gold)}
   .cmd .sub{color:var(--mute);font-size:14px;margin-top:8px}
@@ -1145,7 +1146,7 @@ function reportData(){
     s1h: `近期新聞重點：情緒${N.tone}${c.buy!=null ? `，分析師買進比重 ${pc(c.buy,0)}` : ""}`, s1: cut(s1, 330),
     s2h: `展望與估值：${MNAME[v.key]}基本情境 ${v.ok ? cellP(v.ps).replace("&lt;","<") : "不適用"}${up!=null ? `（${sp(up)}）` : ""}`, s2: cut(s2, 420),
     t1: "技術面：價量支撐與壓力", b1: px(d.price), u1: `現價（${day(d.last[0])}）${sr.up ? ` · 上方壓力 ${lv(sr.up)}` : ""}${sr.dn ? ` · 下方支撐 ${lv(sr.dn)}` : ""}${sr.m20 ? ` · 月線 ${lv(sr.m20)}` : ""}`,
-    t2: `估值：${MNAME[v.key]}${v.ok ? `（${v.lab}${v.key==="pe" ? ` EPS ${fx(v.E,2)}` : ""}）` : ""}與各估值法對照`, b2: v.ok ? cellP(v.ps).replace("&lt;","<") : "-",
+    t2: `估值：${MNAME[v.key]}${v.ok && (v.key==="pe" || v.key==="ev") ? `（${v.lab}${v.key==="pe" ? ` EPS ${fx(v.E,2)}` : " EBIT"}）` : ""}與各估值法對照`, b2: v.ok ? cellP(v.ps).replace("&lt;","<") : "-",
     u2: v.ok && rg ? `基本情境隱含股價 ${sp(up)}，區間 ${px(rg.lo)}–${px(rg.hi)}${c.t.mean ? ` · 共識目標價 ${px(c.t.mean)}` : ""}` : "所選估值法不適用",
     src: `資料來源：Yahoo Finance（${d.updated}）、Google 翻譯；財測為分析師共識，估值為情境試算，價量區間為圖形描述，皆非投資建議。`,
   };
