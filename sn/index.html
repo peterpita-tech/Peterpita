@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SN 標的走勢圖</title>
+<style>
+  :root{
+    --bg:#f5f6f8; --panel:#fff; --ink:#1f2328; --muted:#6b7280; --line:#d8dce2; --accent:#0070c0;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:"Microsoft JhengHei","PingFang TC","Noto Sans TC","Heiti TC",system-ui,sans-serif}
+  header{padding:16px 24px 4px}
+  header h1{font-size:20px;margin:0 0 4px}
+  header p{margin:0;color:var(--muted);font-size:13px}
+  .wrap{display:flex;gap:20px;padding:16px 24px 32px;align-items:flex-start;flex-wrap:wrap}
+  .controls{flex:0 0 300px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
+  .controls h2{font-size:14px;margin:0 0 10px;color:var(--muted);font-weight:600;letter-spacing:.04em}
+  .field{margin-bottom:12px}
+  .field label{display:block;font-size:13px;font-weight:600;margin-bottom:4px}
+  .field .hint{font-size:11.5px;color:var(--muted);margin-top:3px;line-height:1.4}
+  input[type=date],input[type=number],input[type=text],select{
+    width:100%;padding:7px 9px;border:1px solid var(--line);border-radius:6px;font:inherit;font-size:14px;background:#fff}
+  input:focus,select:focus{outline:2px solid #9cc7ea;border-color:var(--accent)}
+  .row2{display:flex;gap:8px}.row2>div{flex:1}
+  .chk{display:flex;align-items:center;gap:6px;font-size:13px;margin:6px 0}
+  .btns{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+  button{font:inherit;font-size:14px;padding:8px 12px;border-radius:6px;border:1px solid var(--accent);
+    background:var(--accent);color:#fff;cursor:pointer}
+  button.sec{background:#fff;color:var(--accent)}
+  button:hover{filter:brightness(1.07)}
+  hr{border:0;border-top:1px solid var(--line);margin:14px 0}
+  .status{font-size:12px;color:var(--muted);line-height:1.5}
+  .status b{color:var(--ink)}
+  .figure{flex:1 1 760px;min-width:0;background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px}
+  .figure svg{width:100%;height:auto;display:block}
+  .err{color:#c00000}
+  .hint{font-size:11.5px;color:var(--muted);line-height:1.4}
+  .tabs{display:flex;gap:4px;padding:10px 24px 0;border-bottom:1px solid var(--line)}
+  .tabs button{background:transparent;color:var(--muted);border:1px solid transparent;border-bottom:none;border-radius:8px 8px 0 0;padding:9px 18px;font-weight:600}
+  .tabs button.on{background:#fff;color:var(--accent);border-color:var(--line);margin-bottom:-1px}
+  section.tab[hidden]{display:none}
+</style>
+</head>
+<body>
+<header style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:8px">
+  <div><h1>SN 標的走勢圖</h1><p>選標的、改履約價 / 下限價 / KO，表格和走勢圖自動重畫。股價每個交易日收盤後自動更新（Yahoo Finance 收盤價，僅供參考）。</p></div>
+  <a href="../" style="font-size:13px;color:var(--accent)">← 回首頁</a>
+</header>
+<section>
+<div class="wrap">
+  <div class="controls" id="snControls">
+    <h2>商品條件</h2>
+    <div class="row2">
+      <div class="field"><label for="snType">架構</label><input type="text" id="snType"></div>
+      <div class="field"><label for="snCcy">幣別</label><input type="text" id="snCcy"></div>
+    </div>
+    <div class="row2">
+      <div class="field"><label for="snStrike">履約價（%）</label><input type="number" id="snStrike" step="1" min="1" max="200"></div>
+      <div class="field"><label for="snKI">下限價（%）</label><input type="number" id="snKI" step="1" min="0" max="200" placeholder="無"></div>
+    </div>
+    <div class="row2">
+      <div class="field"><label for="snCoupon">年化配息率（%）</label><input type="number" id="snCoupon" step="0.01" min="0"></div>
+      <div class="field"><label for="snTenor">期限（月）</label><input type="number" id="snTenor" step="1" min="1"></div>
+    </div>
+    <div class="row2">
+      <div class="field"><label for="snKO">KO（%）</label><input type="number" id="snKO" step="1" min="0" placeholder="無"></div>
+      <div class="field"><label>&nbsp;</label><label class="chk"><input type="checkbox" id="snShowKO"> 圖上畫 KO 線</label></div>
+    </div>
+    <div class="field">
+      <label for="snKOText">KO 提前出場說明</label>
+      <input type="text" id="snKOText">
+      <div class="hint">用「|」換行，例如：120%(每日)|保證配息1m</div>
+    </div>
+    <hr>
+    <h2>標的與期間</h2>
+    <div class="row2">
+      <div class="field"><label for="snDate">收盤日</label><input type="date" id="snDate"></div>
+      <div class="field"><label for="snYears">走勢期間（年）</label><input type="number" id="snYears" step="0.5" min="0.5" max="10"></div>
+    </div>
+    <div class="hint" style="margin:-6px 0 10px">收盤日留空 = 自動用所有標的都有資料的最新一天。</div>
+    <div id="snSlots"></div>
+    <div class="btns">
+      <button id="snPng">下載 PNG 圖檔</button>
+      <button class="sec" id="snReset">恢復預設值</button>
+    </div>
+    <hr>
+    <h2>新增標的</h2>
+    <div class="hint" style="margin-bottom:10px">到 GitHub 按 <a href="https://github.com/peterpita-tech/Peterpita/actions/workflows/sn.yml" target="_blank">Actions → SN 新增標的 → Run workflow</a>，輸入代碼（例：<code>6488 環球晶, AAPL 蘋果</code>），約 2～3 分鐘後重新整理本頁即可選。</div>
+    <h2>或上傳 Bloomberg Excel（備用）</h2>
+    <div class="field">
+      <input type="file" id="snFile" accept=".xlsx,.xlsm,.xls">
+      <div class="hint">上傳「SN標的股價抓取.xlsx」或「常用SN製作走勢圖」Excel，標的只存在你這台瀏覽器。</div>
+    </div>
+    <div class="status" id="snStatus"></div>
+  </div>
+  <div class="figure" id="snFigure"></div>
+</div>
+</section>
+<script>
+const $ = id => document.getElementById(id);
+const DAY = 86400000;
+const toDay = s => Math.round(Date.parse(s + "T00:00:00Z") / DAY);
+const fromDay = d => new Date(d * DAY);
+const iso = d => fromDay(d).toISOString().slice(0,10);
+const ymd = d => { const t = fromDay(d); return `${t.getUTCFullYear()}/${t.getUTCMonth()+1}/${t.getUTCDate()}`; };
+const md = d => { const t = fromDay(d); return `${t.getUTCMonth()+1}/${t.getUTCDate()}`; };
+const esc = s => String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+const num = (v, dp) => Number(v).toLocaleString("en-US",{minimumFractionDigits:dp,maximumFractionDigits:dp});
+const pct = v => (v*100).toFixed(1) + "%";
+const trimNum = v => String(+Number(v).toFixed(3));
+const fmtLvl = v => String(+Number(v).toFixed(4));
+function lastIdxLE(arr, d){ let lo=0, hi=arr.length-1, r=-1; while(lo<=hi){const m=(lo+hi)>>1; if(arr[m][0]<=d){r=m;lo=m+1}else hi=m-1} return r; }
+
+
+function loadScript(src){ return new Promise((ok,ng)=>{ const s=document.createElement("script"); s.src=src; s.onload=ok; s.onerror=ng; document.head.appendChild(s); }); }
+// ======================= SN 標的走勢 =======================
+let SN_INDEX = null;
+const SN_DEFAULTS = { type:"FCN", ccy:"USD", strike:85, ki:"", coupon:14.65, tenor:12, ko:120, showKO:false,
+  koText:"120%(每日)|保證配息1m", date:"", years:2, slots:[["TSM","台積電"],["AMD","超微"],["ASML","艾斯摩爾"],["MRVL","麥威爾"]] };
+let SNLIB = {};
+async function snLoadLib(){
+  SNLIB = {};
+  try{
+    const r = await fetch("data/index.json", {cache:"no-cache"}); SN_INDEX = await r.json();
+    for(const t of SN_INDEX.tickers) SNLIB[t.code] = {name:t.name, mkt:t.mkt, ccy:t.ccy, file:t.file, last:t.last, px:null};
+  }catch(e){ $("snStatus").innerHTML = '<span class="err">讀不到線上股價資料（data/index.json）。可先用下方上傳 Excel。</span>'; }
+  try{ const u = JSON.parse(localStorage.getItem("sn_lib")||"{}");
+    for(const [k,v] of Object.entries(u)){ if(!SNLIB[k] || v.px[v.px.length-1][0] > (SNLIB[k].last||0)) SNLIB[k]={...v, mkt:v.mkt||"上傳"}; } }catch(_){}
+}
+function snSlotsUI(){
+  const box = $("snSlots"); box.innerHTML = "";
+  const groups = {};
+  for(const k of Object.keys(SNLIB)){ const g = /^\d/.test(k) ? "台股" : (SNLIB[k].mkt==="美股"||!SNLIB[k].mkt||SNLIB[k].mkt==="US") ? "美股" : SNLIB[k].mkt==="台股"||SNLIB[k].mkt==="TT" ? "台股" : "其他"; (groups[g] ||= []).push(k); }
+  const optHtml = ["美股","台股","其他"].filter(g=>groups[g]).map(g=>`<optgroup label="${g}">${groups[g].sort((a,b)=>a.localeCompare(b,"en",{numeric:true})).map(o=>`<option value="${esc(o)}">${esc(o)}　${esc(SNLIB[o].name||"")}</option>`).join("")}</optgroup>`).join("");
+  for(let i=0;i<4;i++){
+    box.insertAdjacentHTML("beforeend", `<div class="row2"><div class="field"><label for="snT${i}">標的 ${i+1}</label>
+      <select id="snT${i}"><option value="">（不使用）</option>${optHtml}</select></div>
+      <div class="field"><label for="snN${i}">名稱</label><input type="text" id="snN${i}"></div></div>`);
+  }
+  for(let i=0;i<4;i++){
+    $(`snT${i}`).addEventListener("change", ()=>{ const k=$(`snT${i}`).value; $(`snN${i}`).value = k ? (SNLIB[k].name||k) : ""; snRender(); });
+    $(`snN${i}`).addEventListener("input", snRender);
+  }
+}
+function snRead(){
+  return { type:$("snType").value, ccy:$("snCcy").value, strike:parseFloat($("snStrike").value), ki:$("snKI").value,
+    coupon:$("snCoupon").value, tenor:$("snTenor").value, ko:$("snKO").value, showKO:$("snShowKO").checked,
+    koText:$("snKOText").value, date:$("snDate").value, years:parseFloat($("snYears").value)||2,
+    slots:[0,1,2,3].map(i=>[$(`snT${i}`).value, $(`snN${i}`).value]) };
+}
+function snWrite(s){
+  $("snType").value=s.type; $("snCcy").value=s.ccy; $("snStrike").value=s.strike; $("snKI").value=s.ki;
+  $("snCoupon").value=s.coupon; $("snTenor").value=s.tenor; $("snKO").value=s.ko; $("snShowKO").checked=s.showKO;
+  $("snKOText").value=s.koText; $("snDate").value=s.date; $("snYears").value=s.years;
+  s.slots.forEach(([t,n],i)=>{ $(`snT${i}`).value = SNLIB[t] ? t : ""; $(`snN${i}`).value = SNLIB[t] ? n : ""; });
+}
+function niceStep(range, n){ const raw = range/n, p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw/p;
+  return (f<=1?1:f<=2?2:f<=2.5?2.5:f<=5?5:10)*p; }
+const fmtPx = v => v>=1000 ? v.toFixed(1) : v>=100 ? v.toFixed(1) : v.toFixed(2);
+
+async function snEnsure(codes){
+  const need = codes.filter(c=>SNLIB[c] && !SNLIB[c].px && SNLIB[c].file);
+  await Promise.all(need.map(async c=>{ const r = await fetch("data/"+SNLIB[c].file, {cache:"no-cache"}); SNLIB[c].px = (await r.json()).px; }));
+}
+async function snRender(){
+  const st0 = snRead();
+  try{ await snEnsure(st0.slots.map(s=>s[0]).filter(Boolean)); }catch(e){ $("snFigure").innerHTML = '<p class="err">股價資料讀取失敗，請重新整理。</p>'; return; }
+  const st = snRead(), fig = $("snFigure");
+  const und = st.slots.filter(([t])=>t && SNLIB[t]).map(([t,n])=>({code:t, name:n||SNLIB[t].name||t, px:SNLIB[t].px}));
+  localStorage.setItem("sn_state", JSON.stringify(st));
+  if(!und.length){ fig.innerHTML = '<p class="err">請至少選一檔標的。</p>'; return; }
+  if(!(st.strike>0)){ fig.innerHTML = '<p class="err">請輸入履約價 %。</p>'; return; }
+  const autoDate = Math.min(...und.map(u=>u.px[u.px.length-1][0]));
+  const cd = st.date ? toDay(st.date) : autoDate;
+  const from = Math.round(Date.UTC(fromDay(cd).getUTCFullYear(), fromDay(cd).getUTCMonth(), fromDay(cd).getUTCDate()) / DAY - st.years*365.25);
+  const ki = parseFloat(st.ki), ko = parseFloat(st.ko);
+  const hasKI = isFinite(ki) && ki>0, hasKO = isFinite(ko) && ko>0;
+  for(const u of und){
+    const i = lastIdxLE(u.px, cd);
+    u.close = i>=0 ? u.px[i][1] : NaN; u.closeDay = i>=0 ? u.px[i][0] : null;
+    u.k = u.close*st.strike/100; u.ki = hasKI ? u.close*ki/100 : null; u.ko = hasKO ? u.close*ko/100 : null;
+    u.win = u.px.filter(p=>p[0]>=from && p[0]<=cd);
+  }
+  const n = und.length;
+  const W = 1100, out = [];
+  // ---- table ----
+  const cols = [["架構",90],["標的代碼",110],["標的名稱",130],["收盤價",120],["履約價",110]];
+  if(hasKI) cols.push(["下限價",110]);
+  cols.push(["年化\n配息率",100],["期限\n(月)",80],["幣別",80],["KO提前出場",0]);
+  const fixed = cols.reduce((a,c)=>a+c[1],0); cols[cols.length-1][1] = W - 20 - fixed;
+  const koLines = st.koText.split("|").length;
+  const tx = 10, hH = 58, rH = Math.max(36, Math.ceil((koLines*20 + 14)/n)), tH = hH + rH*n;
+  const xs = []; let acc = tx; for(const c of cols){ xs.push(acc); acc += c[1]; }
+  const G = "#16745A", LG = "#E8F3DA", BL = "#0000CC";
+  const txt = (x,y,s,o={}) => out.push(`<text x="${x}" y="${y}" font-size="${o.fs||16}" text-anchor="${o.a||"middle"}" fill="${o.c||"#000"}" font-weight="${o.w||"bold"}">${esc(s)}</text>`);
+  out.push(`<rect x="${tx}" y="10" width="${W-20}" height="${hH}" fill="${G}"/>`);
+  out.push(`<rect x="${tx}" y="${10+hH}" width="${W-20}" height="${rH*n}" fill="${LG}"/>`);
+  const sub = { "收盤價": md2(cd), "履約價": st.strike+"%", "下限價": hasKI ? ki+"%" : "" };
+  cols.forEach(([h,w],i)=>{
+    const cx = xs[i]+w/2, lines = h.split("\n");
+    if(sub[h]){ txt(cx, 10+25, h, {c:"#fff"}); txt(cx, 10+47, sub[h], {c:"#FFFF00"}); }
+    else if(lines.length>1){ txt(cx, 10+25, lines[0], {c:"#fff"}); txt(cx, 10+46, lines[1], {c:"#fff"}); }
+    else txt(cx, 10+hH/2+6, h, {c:"#fff"});
+    if(i) out.push(`<line x1="${xs[i]}" x2="${xs[i]}" y1="10" y2="${10+tH}" stroke="#fff" stroke-width="2"/>`);
+  });
+  for(let r=1;r<n;r++){
+    const y = 10+hH+rH*r, perRow = ["標的代碼","標的名稱","收盤價","履約價","下限價"];
+    cols.forEach(([h,w],i)=>{ if(perRow.includes(h)) out.push(`<line x1="${xs[i]}" x2="${xs[i]+w}" y1="${y}" y2="${y}" stroke="#fff" stroke-width="2"/>`); });
+  }
+  const mid = 10+hH+rH*n/2;
+  cols.forEach(([h,w],i)=>{
+    const cx = xs[i]+w/2;
+    und.forEach((u,r)=>{
+      const y = 10+hH+rH*r+rH/2+6;
+      if(h==="標的代碼") txt(cx,y,u.code,{c:BL});
+      if(h==="標的名稱") txt(cx,y,u.name,{c:BL});
+      if(h==="收盤價") txt(xs[i]+w-12,y,fmtPx(u.close),{a:"end"});
+      if(h==="履約價") txt(xs[i]+w-12,y,fmtPx(u.k),{a:"end"});
+      if(h==="下限價") txt(xs[i]+w-12,y,fmtPx(u.ki),{a:"end"});
+    });
+    const merged = {"架構":st.type, "年化\n配息率": st.coupon!=="" ? (+st.coupon).toFixed(2)+"%" : "", "期限\n(月)":st.tenor, "幣別":st.ccy};
+    if(h in merged) txt(cx, mid+6, merged[h]);
+    if(h==="KO提前出場"){ const L = st.koText.split("|"); L.forEach((s,k)=>txt(cx, mid+6+(k-(L.length-1)/2)*20, s)); }
+  });
+  // ---- charts ----
+  const top = 10 + tH + 24;
+  const colsN = n===1 ? 1 : 2, rowsN = Math.ceil(n/colsN);
+  const cw = (W-20 - (colsN-1)*16)/colsN, chH = n===1 ? 470 : n===2 ? 420 : 360;
+  und.forEach((u,i)=>{
+    const ox = 10 + (i%colsN)*(cw+16), oy = top + Math.floor(i/colsN)*(chH+16);
+    snChart(out, u, ox, oy, cw, chH, from, cd, st, hasKI, hasKO && st.showKO);
+  });
+  const H = top + rowsN*(chH+16) + 4;
+  fig.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" font-family='"Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif'><rect width="${W}" height="${H}" fill="#fff"/>${out.join("")}</svg>`;
+  $("snStatus").innerHTML = (SN_INDEX ? `線上資料更新：<b>${esc(SN_INDEX.updated)}</b><br>` : "") + und.map(u=>`${esc(u.code)}：${ymd(u.px[0][0])} ~ ${ymd(u.px[u.px.length-1][0])}`).join("<br>")
+    + (st.date ? "" : `<br>收盤日（自動）：<b>${ymd(cd)}</b>`)
+    + und.filter(u=>u.closeDay!==cd).map(u=>`<br><span class="err">${esc(u.code)} 在 ${ymd(cd)} 無報價，改用 ${u.closeDay?ymd(u.closeDay):"-"}</span>`).join("");
+}
+function md2(d){ const t=fromDay(d); return `${t.getUTCMonth()+1}/${t.getUTCDate()}/${t.getUTCFullYear()}`; }
+function snChart(out, u, ox, oy, w, h, from, to, st, hasKI, drawKO){
+  out.push(`<rect x="${ox}" y="${oy}" width="${w}" height="${h}" fill="#fff" stroke="#BFBFBF"/>`);
+  out.push(`<text x="${ox+w/2}" y="${oy+30}" font-size="19" text-anchor="middle" fill="#595959">${esc(u.name)} (${esc(u.code)})</text>`);
+  const pl = ox+62, pr = ox+w-62, pt = oy+50, pb = oy+h-52;
+  const pts = u.win; if(pts.length<2){ out.push(`<text x="${ox+w/2}" y="${oy+h/2}" text-anchor="middle" fill="#c00">此期間無資料</text>`); return; }
+  const vals = pts.map(p=>p[1]).concat([u.k]); if(hasKI) vals.push(u.ki); if(drawKO) vals.push(u.ko);
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  const step = niceStep(hi-lo, 5); lo = Math.floor((lo - (hi-lo)*0.03)/step)*step; hi = Math.ceil((hi + (hi-lo)*0.03)/step)*step;
+  const X = d => pl + (d-from)/(to-from)*(pr-pl), Y = v => pb - (v-lo)/(hi-lo)*(pb-pt);
+  for(let v=lo; v<=hi+step*1e-6; v+=step){
+    out.push(`<line x1="${pl}" x2="${pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="#E7E6E6"/>`);
+    out.push(`<text x="${pl-8}" y="${Y(v)+5}" font-size="14" text-anchor="end" fill="#595959">${+v.toFixed(2)}</text>`);
+  }
+  // x ticks: month starts, every k months
+  const span = (to-from)/30.44, k = span>30 ? 6 : span>14 ? 3 : span>6 ? 2 : 1;
+  const f0 = fromDay(from);
+  for(let mi = f0.getUTCMonth()+1; ; mi++){
+    const d = Math.round(Date.UTC(f0.getUTCFullYear(), mi, 1)/DAY); if(d>to) break;
+    const t = fromDay(d), mm = t.getUTCMonth()+1;
+    if((mm-1)%k===0){ const x = X(d);
+      out.push(`<line x1="${x}" x2="${x}" y1="${pt}" y2="${pb}" stroke="#F2F2F2"/>`);
+      out.push(`<text x="${x}" y="${pb+20}" font-size="13" text-anchor="middle" fill="#595959">${String(t.getUTCFullYear()%100).padStart(2,"0")}/${mm}</text>`); }
+  }
+  out.push(`<line x1="${pl}" x2="${pr}" y1="${pb}" y2="${pb}" stroke="#BFBFBF"/>`);
+  out.push(`<path d="${pts.map((p,i)=>(i?"L":"M")+X(p[0]).toFixed(1)+","+Y(p[1]).toFixed(1)).join("")}" fill="none" stroke="#4472C4" stroke-width="2.2" stroke-linejoin="round"/>`);
+  const level = (v, col, label, dash) => {
+    out.push(`<line x1="${pl}" x2="${pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="${col}" stroke-width="2" stroke-dasharray="${dash}"/>`);
+    out.push(`<text x="${pl+8}" y="${Y(v)-7}" font-size="16" font-weight="bold" fill="${col}" stroke="#fff" stroke-width="4" paint-order="stroke">${esc(label)} ${fmtPx(v)}</text>`);
+  };
+  level(u.k, "#FF0000", "履約價", "8,5");
+  if(hasKI) level(u.ki, "#FF0000", "下限價", "3,4");
+  if(drawKO) level(u.ko, "#00B050", "KO", "8,5");
+  const L = pts[pts.length-1];
+  out.push(`<circle cx="${X(L[0])}" cy="${Y(L[1])}" r="4.5" fill="#fff" stroke="#4472C4" stroke-width="2"/>`);
+  out.push(`<text x="${X(L[0])+7}" y="${Y(L[1])+5}" font-size="14" font-weight="bold" fill="#1F3864">${fmtPx(L[1])}</text>`);
+}
+async function snLoadExcel(file){
+  $("snStatus").innerHTML = "讀取中…";
+  try{
+    if(!window.XLSX) await loadScript("https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js");
+    const wb = XLSX.read(await file.arrayBuffer(), {type:"array", cellDates:true});
+    const ws = wb.Sheets["DATA"] || wb.Sheets[wb.SheetNames[0]];
+    const rows = XLSX.utils.sheet_to_json(ws, {header:1, raw:true});
+    const toD = v => v instanceof Date ? Math.round(Date.UTC(v.getFullYear(),v.getMonth(),v.getDate())/DAY) : typeof v==="number" ? Math.round(v-25569) : null;
+    // names table: a cell equal to the code, next cell a text name
+    const names = {};
+    for(const r of rows) for(let c=0;c<(r?.length||0)-1;c++) if(typeof r[c]==="string" && typeof r[c+1]==="string" && /^[A-Z0-9.\/ ]{1,12}$/.test(r[c].trim()) && r[c+1].trim()) names[r[c].trim()] = names[r[c].trim()] || r[c+1].trim();
+    let added = [];
+    const hdrRow = rows.findIndex(r => r && r.some(v => typeof v==="string" && /\s(EQUITY|INDEX|CURNCY|COMDTY)\s*$/i.test(v)));
+    if(hdrRow<0) throw new Error("DATA 工作表找不到「代碼 US EQUITY」標題列");
+    const lib = JSON.parse(localStorage.getItem("sn_lib")||"{}");
+    rows[hdrRow].forEach((v,c)=>{
+      if(typeof v!=="string" || !/\s(EQUITY|INDEX|CURNCY|COMDTY)\s*$/i.test(v)) return;
+      const tk = v.trim().split(/\s+/), mkt = (tk[1]||"").toUpperCase();
+      const code = (["US","TT",""].includes(mkt) || tk.length<3) ? tk[0].toUpperCase() : (tk[0]+" "+mkt).toUpperCase();
+      const above = hdrRow>0 ? rows[hdrRow-1]?.[c] : null;
+      const nm = (above!=null && String(above).trim() && String(above).trim()!==tk[0]) ? String(above).trim() : null;
+      const px = [];
+      for(let r=hdrRow+1;r<rows.length;r++){ const d = toD(rows[r]?.[c]), p = rows[r]?.[c+1]; if(d!=null && d>3000 && typeof p==="number") px.push([d, +p.toFixed(4)]); }
+      if(px.length<5) return;
+      px.sort((a,b)=>a[0]-b[0]);
+      const ent = {name: nm || names[code] || SNLIB[code]?.name || code, mkt, px};
+      SNLIB[code] = ent; lib[code] = ent; added.push(code);
+    });
+    if(!added.length) throw new Error("沒有讀到任何價格資料");
+    try{ localStorage.setItem("sn_lib", JSON.stringify(lib)); }catch(_){}
+    const st = snRead(); snSlotsUI();
+    // put the uploaded tickers into the slots
+    st.slots = added.slice(0,4).map(c=>[c, SNLIB[c].name]); while(st.slots.length<4) st.slots.push(["",""]);
+    st.date = ""; snWrite(st); snRender();
+    $("snStatus").innerHTML = `已載入：<b>${added.map(esc).join(", ")}</b><br>` + $("snStatus").innerHTML;
+  }catch(err){ $("snStatus").innerHTML = `<span class="err">載入失敗：${esc(err.message||err)}</span>`; }
+}
+function svgToPng(svg, name){
+  const vb = svg.viewBox.baseVal, scale = 2, xml = new XMLSerializer().serializeToString(svg), img = new Image();
+  img.onload = () => { const cv = document.createElement("canvas"); cv.width = vb.width*scale; cv.height = vb.height*scale;
+    const ctx = cv.getContext("2d"); ctx.fillStyle="#fff"; ctx.fillRect(0,0,cv.width,cv.height); ctx.drawImage(img,0,0,cv.width,cv.height);
+    const a = document.createElement("a"); a.download = name; a.href = cv.toDataURL("image/png"); a.click(); };
+  img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(xml);
+}
+(async function snInit(){
+  await snLoadLib(); snSlotsUI();
+  let st = {...SN_DEFAULTS};
+  try{ const s = JSON.parse(localStorage.getItem("sn_state")||"null"); if(s) st = {...st, ...s}; }catch(_){}
+  snWrite(st); snRender();
+  document.querySelectorAll("#snControls input:not([type=file]):not([id^=snN])").forEach(el=>el.addEventListener("input", snRender));
+  $("snPng").onclick = () => { const s = $("snFigure").querySelector("svg"); if(s) svgToPng(s, `SN_${snRead().slots.filter(x=>x[0]).map(x=>x[0]).join("_")}.png`); };
+  $("snReset").onclick = () => { snWrite(SN_DEFAULTS); snRender(); };
+  $("snFile").onchange = ev => { const f = ev.target.files[0]; if(f) snLoadExcel(f); };
+})();
+
+</script>
+</body>
+</html>
