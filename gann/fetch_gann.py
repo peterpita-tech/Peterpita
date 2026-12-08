@@ -92,6 +92,7 @@ def institutional(start, end, debug=False):
     if not rows:
         return {}
     h = rows[0]
+    rows = [h] + [r for r in rows[1:] if len(r) >= len(h)]
     ci, cn, cw, cnet = col(h, "日期"), col(h, "商品"), col(h, "身份"), col(h, "未平倉", "口數", "淨額")
     out = {}
     for r in rows[1:]:
@@ -125,6 +126,7 @@ def large(start, end, debug=False):
     if not rows:
         return {}
     h = rows[0]
+    rows = [h] + [r for r in rows[1:] if len(r) >= len(h)]
     ci = col(h, "日期")
     cc = col(h, "商品", avoid=("名稱",))
     cm = col(h, "到期")
