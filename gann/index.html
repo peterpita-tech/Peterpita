@@ -23,7 +23,8 @@
   .links{display:flex;gap:8px;flex-wrap:wrap}
   .switch{background:var(--panel2);border:1px solid var(--line);color:var(--muted);padding:7px 14px;border-radius:9px;font-size:13px;font-weight:600;text-decoration:none}
   .switch:hover{border-color:var(--accent);color:var(--txt)}
-  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:14px}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:14px}
+  @media (max-width:600px){ body{padding:12px} .kpi .v{font-size:19px} .kpi{padding:10px 11px} .ph{font-size:13px} }
   .kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;box-shadow:var(--shadow)}
   .kpi .k{color:var(--muted);font-size:12px}
   .kpi .v{font-size:23px;font-weight:700;margin-top:3px;font-variant-numeric:tabular-nums}

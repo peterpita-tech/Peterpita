@@ -41,9 +41,6 @@ jobs:
         working-directory: gann
         run: python fetch_gann.py --prev "$SITE/gann/data.json"
 
-      - name: TMPDUMP
-        run: echo "GANNDATA $(cat gann/data.json)"
-
       - uses: actions/upload-artifact@v4
         with:
           name: gann-data
