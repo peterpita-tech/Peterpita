@@ -651,7 +651,8 @@ def merge(keep_watch):
         d = json.loads(f.read_text(encoding="utf-8"))
         ind = d.get("industry") or {}
         if not ind.get("custom"):
-            same = [x for x in by_ind.get(r.get("industry"), []) if x["symbol"] != s]
+            same = [x for x in by_ind.get(r.get("industry"), []) if x["symbol"] != s
+                    and not (r.get("nameEn") and x.get("nameEn") == r.get("nameEn"))]   # 排除同一家公司的 ADR / 其他掛牌
             pick = [x for x in same if x["mkt"] == r["mkt"]][:5]
             pick += [x for x in same if x not in pick][:PEERS - len(pick)]
             ind["peers"] = [peer_rec(x) for x in pick]
