@@ -1,6 +1,6 @@
-# Yahoo 代碼,中文名稱(網頁打代碼新增的也會寫進來)
-CRWV,CoreWeave
-NBIS,Nebius
+# Yahoo 代碼,中文名稱,自訂同業(選填,以 | 分隔;沒填就用 Yahoo 產業分類的大型公司)
+CRWV,CoreWeave,NBIS|ORCL|MSFT|AMZN|GOOGL|META|EQIX|DLR|IREN
+NBIS,Nebius,CRWV|ORCL|MSFT|AMZN|GOOGL|EQIX|DLR|IREN
 NVDA,輝達
 AMD,超微
 AVGO,博通

@@ -126,13 +126,14 @@
         <div class="pb">
           <div class="form">
             <div><label>EBIT 基準</label><select id="vBase"></select></div>
-            <div><label>營益率假設 %</label><input id="vOpm" type="number" step="0.1"></div>
+            <div><label id="vOpmL">營益率假設 %</label><input id="vOpm" type="number" step="0.1"></div>
             <div><label>EBIT（億）</label><input id="vEbit" type="number" step="0.1"></div>
             <div><label>淨負債（億）</label><input id="vNd" type="number" step="0.1"></div>
             <div><label>股數（億股）</label><input id="vSh" type="number" step="0.01"></div>
             <div><label>倍數（低・中・高）</label><input id="vMul" value="10,15,20"></div>
             <div><label>情境調整 %</label><input id="vSc" type="number" value="15" step="1"></div>
           </div>
+          <div class="msg" id="vHint" style="margin:-4px 0 8px"></div>
           <table class="vt" id="vTable"></table>
           <div class="steps" id="vSteps"></div>
           <div class="big" id="vBig"></div>
@@ -197,7 +198,7 @@ const sg = v => v==null ? "" : v>0 ? "up" : v<0 ? "down" : "flat";
 const px = v => v==null ? "-" : v>=1000 ? fx(v,0) : v>=100 ? fx(v,1) : fx(v,2);
 const day = d => new Date(d*86400000).toISOString().slice(0,10);
 const CCY = {USD:"美元", TWD:"元", JPY:"日圓", HKD:"港元", EUR:"歐元", GBP:"英鎊"};
-let INDEX = null, D = null, RANGE = 252, VAL = null, SORT = {k:"mcap", d:-1};
+let INDEX = null, D = null, RANGE = 252, VAL = null, SORT = {k:"mcapUsd", d:-1};
 
 // ------------------------------------------------------------------ 載入
 async function loadIndex(){
@@ -233,8 +234,8 @@ function prep(d){
   d.ttm = q4.length===4 ? {rev: q4.reduce((s,x)=>s+(x.rev||0),0), opi: q4.every(x=>x.opi!=null) ? q4.reduce((s,x)=>s+x.opi,0) : null,
                           ni: q4.reduce((s,x)=>s+(x.ni||0),0), fcf: q4.every(x=>x.fcf!=null) ? q4.reduce((s,x)=>s+x.fcf,0) : null} : null;
   const la = d.annual[d.annual.length-1];
-  d.fy0 = la ? +la.end.slice(0,4) + (+la.end.slice(5,7) >= 7 ? 1 : 0) : new Date().getFullYear();   // 最近完整年度
-  d.shares = d.quote.shares || (d.quote.mcap && d.price ? d.quote.mcap/d.price : null);
+  d.fy0 = la ? +la.end.slice(0,4) : new Date().getFullYear() - 1;   // 最近一個已公布的會計年度(以年度結束日的年份命名)
+  d.shares = d.quote.mcap && d.price ? d.quote.mcap/d.price : d.quote.shares;   // 用市值回推,含所有股別
   d.nd = d.bs && (d.bs.debt!=null || d.bs.cash!=null) ? (d.bs.debt||0) - (d.bs.cash||0) : null;
   const peers = (d.industry.peers||[]);
   const med = k => { const a = peers.map(p=>p[k]).filter(v=>v!=null && isFinite(v) && v>0 && v<300).sort((a,b)=>a-b); return a.length ? a[Math.floor(a.length/2)] : null; };
@@ -255,6 +256,7 @@ function volumeProfile(rows, bins=48){
   return {lo, hi, st, v, up, bins};
 }
 function niceRound(x){ const s = x<10 ? 0.1 : x<50 ? 0.5 : x<200 ? 1 : x<1000 ? 5 : x<5000 ? 10 : 50; return Math.round(x/s)*s; }
+const lv = x => x==null ? "-" : x<10 ? x.toFixed(1) : x<50 && Math.round(x)!==x ? x.toFixed(1) : Math.round(x).toLocaleString("en-US");
 function zones(d, rows){
   const vp = volumeProfile(rows), tot = vp.v.reduce((s,x)=>s+x,0);
   const sm = vp.v.map((_,i)=> (vp.v[i-1]||0)*.25 + vp.v[i]*.5 + (vp.v[i+1]||0)*.25);
@@ -266,7 +268,7 @@ function zones(d, rows){
   const split = s => { if(s.b-s.a < 10) return [s]; let m=s.a+3, mv=Infinity; for(let k=s.a+3;k<=s.b-3;k++) if(sm[k]<mv){ mv=sm[k]; m=k; }
     const L={a:s.a,b:m-1,vol:0}, R={a:m+1,b:s.b,vol:0}; for(let k=L.a;k<=L.b;k++) L.vol+=vp.v[k]; for(let k=R.a;k<=R.b;k++) R.vol+=vp.v[k]; return [...split(L), ...split(R)]; };
   segs = segs.flatMap(split).filter(s=>s.b>=s.a);
-  segs.sort((a,b)=>b.vol-a.vol); segs = segs.slice(0,5);
+  segs.sort((a,b)=>b.vol-a.vol); segs = segs.slice(0,4);
   const P = d.price;
   const out = segs.map(s=>{ const lo = niceRound(vp.lo + s.a*vp.st), hi = niceRound(vp.lo + (s.b+1)*vp.st);
     return {lo, hi, share: s.vol/tot, kind: hi < P ? "支撐" : lo > P ? "壓力" : "現價區"}; });
@@ -278,7 +280,7 @@ function zones(d, rows){
   const n = d.ohlcv.length - 1, ma = [["月線", d.ma20[n]], ["季線", d.ma60[n]], ["年線", d.maY[n]]];
   for(const z of out){
     const notes = [];
-    for(const [k,v] of ma) if(v!=null && v>=z.lo*0.97 && v<=z.hi*1.03) notes.push(`${k} ${px(v)}`);
+    for(const [k,v] of ma) if(v!=null && v>=z.lo*0.97 && v<=z.hi*1.03) notes.push(`${k} ${lv(v)}`);
     // 成交集中的月份
     const mon = {}; rows.forEach(r=>{ if(r[4]>=z.lo && r[4]<=z.hi){ const m = day(r[0]).slice(0,7); mon[m]=(mon[m]||0)+1; } });
     const ms = Object.keys(mon).filter(m=>mon[m]>=4).sort();
@@ -299,25 +301,25 @@ function zones(d, rows){
 function levelText(d, Z){
   const P = d.price, n = d.ohlcv.length-1, m20 = d.ma20[n];
   const above = Z.filter(z=>z.lo > P).sort((a,b)=>a.lo-b.lo), below = Z.filter(z=>z.hi < P).sort((a,b)=>b.hi-a.hi), inZ = Z.find(z=>z.lo<=P && z.hi>=P);
-  const r = (z) => `${px(z.lo)}–${px(z.hi)}`;
+  const r = (z) => `${lv(z.lo)}–${lv(z.hi)}`;
   const lines = [];
   for(const z of Z){
     if(z===inZ) continue;
     const role = z.kind==="壓力" ? (z.strength ? `具${z.strength}壓力` : "壓力") : (z.strength ? `${z.strength}支撐` : "支撐");
-    lines.push({t: `${r(z)} ${z.notes.length ? z.notes.join("與") + "，" : ""}${role}`, z});
+    lines.push({t: `${r(z)} ${z.notes.length ? z.notes.join("、") + "，" : ""}${role}`, z});
   }
   const up1 = above[0], dn1 = below[0];
   let now = `現價 ${px(P)}`;
   if(inZ) now += ` 位於 ${r(inZ)} 成交密集區`;
-  else if(up1 && dn1) now += ` 位於 ${px(dn1.hi)}–${px(up1.lo)} 之間`;
-  if(m20!=null) now += `，${P>=m20 ? "站上" : "低於"}月線 ${px(m20)}`;
-  if(up1) now += `，上方壓力 ${px(up1.lo)}`;
-  if(dn1) now += `，下方支撐 ${px(dn1.hi)}`;
+  else if(up1 && dn1) now += ` 位於 ${lv(dn1.hi)}–${lv(up1.lo)} 之間`;
+  if(m20!=null) now += `，${P>=m20 ? "站上" : "低於"}月線 ${lv(m20)}`;
+  if(up1) now += `，上方壓力 ${lv(up1.lo)}`;
+  if(dn1) now += `，下方支撐 ${lv(dn1.hi)}`;
   const items = lines.map(x=>({t:x.t, lo:x.z.lo}));
   items.push({t: now, lo: P, now: true});
   items.sort((a,b)=>b.lo-a.lo);
   const floor = below.length ? below[below.length-1] : null;
-  if(floor) items.push({t: `跌破 ${px(floor.lo)}（畫面區間低檔）走勢轉弱，估值壓力加大`, lo: -1});
+  if(floor) items.push({t: `跌破 ${lv(floor.lo)}（畫面區間低檔）走勢轉弱，估值壓力加大`, lo: -1});
   return items;
 }
 
@@ -340,7 +342,7 @@ function chartSVG(d, n, theme="dark", W=1000, H=560){
   // 價量區(帶狀)
   for(const z of Z.zones){ const y1 = Y(Math.min(z.hi,hi+pad)), y2 = Y(Math.max(z.lo,lo-pad)); if(y2<=Tp || y1>=ph) continue;
     o.push(`<rect x="${L}" y="${y1}" width="${pw}" height="${Math.max(2,y2-y1)}" fill="${T.zone}" stroke="${T.zoneS}" stroke-width=".6" stroke-dasharray="4,3"/>`);
-    o.push(`<text x="${L+pw*0.52}" y="${(y1+y2)/2+5}" font-size="13" font-weight="700" fill="${T.lab}" text-anchor="middle">${px(z.lo)}–${px(z.hi)}</text>`); }
+    o.push(`<text x="${L+pw*0.52}" y="${(y1+y2)/2+5}" font-size="13" font-weight="700" fill="${T.lab}" text-anchor="middle">${lv(z.lo)}–${lv(z.hi)}</text>`); }
   // 分價量(右側)
   const vpw = pw*0.24, vmx = Math.max(...vp.v)||1;
   vp.v.forEach((v,k)=>{ const y1 = Y(vp.lo+(k+1)*vp.st), y2 = Y(vp.lo+k*vp.st), w = v/vmx*vpw, wu = vp.up[k]/vmx*vpw;
@@ -387,7 +389,11 @@ function valuationInit(){
   const la = d.annual[d.annual.length-1]; if(la && la.opi!=null) opts.push(["fy", `FY${d.fy0}（實際）`]);
   opts.push(["custom", "自訂 EBIT"]);
   $("vBase").innerHTML = opts.map(([k,t])=>`<option value="${k}">${t}</option>`).join("");
-  let opm = d.ttmOpm; if(opm==null || opm<=0.01) opm = d.peerMed.opm ?? 0.15;
+  // 營益率預設:近四季 → 最近一季(轉正中的公司) → 同業中位數
+  const lq = d.quarterly[d.quarterly.length-1], qOpm = lq && lq.opi!=null && lq.rev ? lq.opi/lq.rev : null;
+  let opm = d.ttmOpm, src = "近四季";
+  if(opm==null || opm<=0.02){ if(qOpm!=null && qOpm>0.02){ opm = qOpm; src = "最近一季"; } else { opm = d.peerMed.opm ?? 0.15; src = "同業中位數"; } }
+  d.opmSrc = src; $("vOpmL").textContent = `營益率假設 %（${src}）`;
   $("vOpm").value = (opm*100).toFixed(1);
   $("vNd").value = d.nd==null ? 0 : (d.nd/1e8).toFixed(1);
   $("vSh").value = d.shares ? (d.shares/1e8).toFixed(2) : "";
@@ -425,6 +431,11 @@ function valuation(){
     ④ 現價回推：（市值 ${yi(P*S)} 億 ＋ 淨負債 ${yi(ND)} 億）÷ ${yi(E)} 億 ＝ 約 <b>${cur==null?"-":fx(cur,1)}</b> 倍`;
   const t = d.targets || {}, rc = d.rec || {}, tot = Object.values(rc).reduce((s,x)=>s+x,0), buy = tot ? ((rc.strongBuy||0)+(rc.buy||0))/tot : null;
   $("vBig").innerHTML = `<div>共識目標價<b>${t.mean ? px(t.mean) : "-"}</b> <span class="${sg(t.mean/P-1)}">${t.mean ? "（"+(t.mean/P-1>0?"+":"")+pc(t.mean/P-1,0)+"）" : ""}</span></div><div>評等買進比重<b>${buy==null?"-":pc(buy,0)}</b> <small>${tot?`${tot} 位`:""}</small></div><div>同業 EV／EBIT<b>${peer?fx(peer,1)+"x":"-"}</b></div>`;
+  const pOpm = d.peerMed.opm, curOpm = +$("vOpm").value/100;
+  $("vHint").innerHTML = (k==="+1y"||k==="0y") && pOpm && Math.abs(pOpm-curOpm)>0.02 ?
+    `營益率可換成：<a href="#" id="useOpmP">同業中位數 ${pc(pOpm)}</a>${d.ttmOpm>0 ? ` · <a href="#" id="useOpmT">近四季 ${pc(d.ttmOpm)}</a>` : ""}　或直接選「自訂 EBIT」輸入更遠年度的共識值` : "";
+  $("useOpmP")?.addEventListener("click", e=>{ e.preventDefault(); $("vOpm").value = (pOpm*100).toFixed(1); baseChanged(); bullets(); });
+  $("useOpmT")?.addEventListener("click", e=>{ e.preventDefault(); $("vOpm").value = (d.ttmOpm*100).toFixed(1); baseChanged(); bullets(); });
   VAL = {E, ND, S, P, mul, sc, lab, cur, peer, rows, imp, ps, m, buy, tot, eq};
   headline();
   // P/E
@@ -461,13 +472,13 @@ function bullets(){
   if(r0 && r0.avg) s.push(`分析師預估 FY${d.fy0+1} 營收 ${yi(r0.avg)} ${u}（${r0.growth!=null ? "年增 "+pc(r0.growth,0) : ""}${r0.n ? `，${r0.n} 位分析師` : ""}）`);
   if(e0 && e0.avg!=null) s.push(`EPS ${fx(e0.avg,2)}${e1 && e1.avg!=null ? `，FY${d.fy0+2} ${fx(e1.avg,2)}` : ""}`);
   if(d.ttm && d.ttm.fcf!=null) s.push(`近四季自由現金流 ${yi(d.ttm.fcf)} ${u}`);
-  if(d.nd!=null) s.push(`淨負債 ${yi(d.nd)} ${u}${d.ttm && d.ttm.opi>0 ? `（約 ${fx(d.nd/d.ttm.opi,1)} 倍近四季營業利益）` : ""}`);
+  if(d.nd!=null) s.push(d.nd<0 ? `淨現金 ${yi(-d.nd)} ${u}` : `淨負債 ${yi(d.nd)} ${u}${d.ttm && d.ttm.opi>0 ? `（約 ${fx(d.nd/d.ttm.opi,1)} 倍近四季營業利益）` : ""}`);
   let hl = d.nd!=null && d.ttm && d.ttm.opi>0 && d.nd/d.ttm.opi > 4 ? "槓桿偏高，融資成本是關鍵" : d.ttm && d.ttm.fcf!=null && d.ttm.fcf<0 ? "仍在投資期，現金流為負" : (r0 && r0.growth>0.2) ? "成長動能延續" : "";
   if(s.length) B.push(["展望", s.join("；") + (hl ? `，<u class="gold">${hl}。</u>` : "。")]);
   // 估值
   const v = VAL;
   if(v && v.cur){ const cmp = v.peer ? (v.cur < v.peer ? "低於" : "高於") : null;
-    B.push(["估值", `以 ${esc(v.lab)} EBIT ${yi(v.E)} ${u}、淨負債 ${yi(v.ND)} ${u}計，現價對應 EV／EBIT 約 ${fx(v.cur,1)} 倍${cmp ? `，${cmp}同業中位數約 ${fx(v.peer,1)} 倍` : ""}；以 ${v.m} 倍估算每股約 ${v.ps==null?"-":px(v.ps)}${d.targets.mean ? `，共識目標價 ${px(d.targets.mean)}` : ""}${cmp==="低於" ? `，<u class="gold">倍數修復取決於獲利兌現與資金成本。</u>` : cmp ? `，<u class="gold">溢價需要更高成長支撐。</u>` : "。"}`]); }
+    B.push(["估值", `以 ${esc(v.lab)} EBIT ${yi(v.E)} ${u}、${v.ND<0 ? "淨現金 "+yi(-v.ND) : "淨負債 "+yi(v.ND)} ${u}計，現價對應 EV／EBIT 約 ${fx(v.cur,1)} 倍${cmp ? `，${cmp}同業中位數約 ${fx(v.peer,1)} 倍` : ""}；以 ${v.m} 倍估算每股約 ${v.ps==null?"-":px(v.ps)}${d.targets.mean ? `，共識目標價 ${px(d.targets.mean)}` : ""}${cmp==="低於" ? `，<u class="gold">倍數修復取決於${v.ND>0 ? "獲利兌現與資金成本" : "獲利兌現與成長延續"}。</u>` : cmp ? `，<u class="gold">溢價需要更高成長支撐。</u>` : "。"}`]); }
   $("bullets").innerHTML = B.map(([k,t])=>`<p style="margin:0 0 6px">• <b style="color:var(--accent)">${k}：</b>${t}</p>`).join("");
   D.bullets = B;
 }
@@ -524,7 +535,7 @@ function fundamentals(){
 // ------------------------------------------------------------------ 產業
 function industryView(){
   const d = D, I = d.industry, q = d.quote, pm = d.peerMed;
-  $("iSub").textContent = [I.sector, I.name].filter(Boolean).join(" / ");
+  $("iSub").textContent = [I.sector, I.name].filter(Boolean).join(" / ") + (I.custom ? "　（自訂同業）" : "");
   const me = {sym: d.code + "（本檔）", name: d.name, mcap: q.mcap, evEbit: VAL?.cur ? null : null, evEbitTTM: d.ttm && d.ttm.opi>0 && d.shares ? (d.price*d.shares + (d.nd||0))/d.ttm.opi : null,
               evEbitda: q.evEbitda, fpe: q.fpe, opm: q.opm, revg: q.revg, me:true};
   const peers = (I.peers||[]).map(p=>({...p, evEbitTTM: p.evEbit}));
@@ -580,11 +591,11 @@ function renderAll(){ quoteBar(); drawChart(); valuationInit(); fundamentals(); 
 
 // ------------------------------------------------------------------ 篩選表
 function screen(){
-  const cols = [["code","代碼"],["name","名稱"],["price","價格"],["chg","漲跌"],["mcap","市值(億)"],["evEbit","EV/EBIT"],["peerEvEbit","同業"],["disc","相對同業"],["fpe","預估P/E"],["upside","目標價空間"],["buyPct","買進比重"],["industry","產業"]];
+  const cols = [["code","代碼"],["name","名稱"],["price","價格"],["chg","漲跌"],["mcapUsd","市值(億美元)"],["evEbit","EV/EBIT"],["peerEvEbit","同業"],["disc","相對同業"],["fpe","預估P/E"],["upside","目標價空間"],["buyPct","買進比重"],["industry","產業"]];
   const rows = INDEX.tickers.map(t=>({...t, disc: t.evEbit && t.peerEvEbit ? t.evEbit/t.peerEvEbit-1 : null}));
   rows.sort((a,b)=>{ const x=a[SORT.k], y=b[SORT.k]; if(x==null) return 1; if(y==null) return -1; return (x>y?1:x<y?-1:0)*SORT.d; });
   $("screen").innerHTML = `<thead><tr>${cols.map(([k,t])=>`<th data-k="${k}">${t}${SORT.k===k?(SORT.d>0?" ▲":" ▼"):""}</th>`).join("")}</tr></thead><tbody>` +
-    rows.map(r=>`<tr data-c="${esc(r.code)}"><td><b>${esc(r.code)}</b></td><td>${esc(r.name)}</td><td>${px(r.price)}</td><td class="${sg(r.chg)}">${pc(r.chg,2)}</td><td>${yi(r.mcap)}</td>
+    rows.map(r=>`<tr data-c="${esc(r.code)}"><td><b>${esc(r.code)}</b></td><td>${esc(r.name)}</td><td>${px(r.price)}</td><td class="${sg(r.chg)}">${pc(r.chg,2)}</td><td>${yi(r.mcapUsd ?? r.mcap)}</td>
       <td>${r.evEbit?fx(r.evEbit,1):"-"}</td><td>${r.peerEvEbit?fx(r.peerEvEbit,1):"-"}</td><td class="${r.disc==null?"":r.disc<0?"up":"down"}">${r.disc==null?"-":(r.disc>0?"+":"")+pc(r.disc,0)}</td>
       <td>${r.fpe?fx(r.fpe,1):"-"}</td><td class="${sg(r.upside)}">${r.upside==null?"-":(r.upside>0?"+":"")+pc(r.upside,0)}</td><td>${pc(r.buyPct,0)}</td><td style="text-align:left;color:var(--muted)">${esc(r.industry||"")}</td></tr>`).join("") + `</tbody>`;
   $("screen").querySelectorAll("th").forEach(th=>th.onclick=()=>{ const k = th.dataset.k; SORT = {k, d: SORT.k===k ? -SORT.d : (["code","name","industry","evEbit","disc","fpe"].includes(k)?1:-1)}; screen(); });
@@ -697,6 +708,7 @@ $("report").onclick = () => { if(!D) return; const w = window.open("", "_blank")
 $("vBase").addEventListener("change", baseChanged);
 ["vEbit","vNd","vSh","vMul","vSc"].forEach(id=>$(id).addEventListener("input", ()=>{ valuation(); bullets(); }));
 $("go").onclick = () => load($("sym").value);
+window.addEventListener("hashchange", ()=>{ const h = decodeURIComponent(location.hash.slice(1)); if(h && (!D || h!==D.code)) load(h); });
 $("sym").addEventListener("keydown", e=>{ if(e.key==="Enter") load($("sym").value); });
 $("sym").addEventListener("change", ()=>{ if(findTicker($("sym").value)) load($("sym").value); });
 document.querySelectorAll("#range button").forEach(b=>b.onclick=()=>{ document.querySelectorAll("#range button").forEach(x=>x.classList.toggle("on",x===b)); RANGE = +b.dataset.n; if(D) drawChart(); });

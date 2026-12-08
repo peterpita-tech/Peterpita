@@ -24,6 +24,7 @@ EPOCH = dt.date(1970, 1, 1)
 TW = dt.timezone(dt.timedelta(hours=8))
 PEERS = 8
 _PEER_CACHE = {}
+PEER_OVERRIDE = {}   # tickers.csv 第三欄:自訂同業(以 | 分隔)
 
 
 # ---------------------------------------------------------------- 清單
@@ -32,14 +33,17 @@ def read_list():
     for line in LIST.read_text(encoding="utf-8").splitlines():
         if not line.strip() or line.lstrip().startswith("#"):
             continue
-        s, _, n = line.partition(",")
-        rows.append((s.strip().upper(), n.strip()))
+        parts = [x.strip() for x in line.split(",")]
+        rows.append((parts[0].upper(), parts[1] if len(parts) > 1 else ""))
+        if len(parts) > 2 and parts[2]:
+            PEER_OVERRIDE[parts[0].upper()] = [x.strip().upper() for x in parts[2].split("|") if x.strip()]
     return rows
 
 
 def write_list(rows):
     head = [l for l in LIST.read_text(encoding="utf-8").splitlines() if l.lstrip().startswith("#")]
-    LIST.write_text("\n".join(head + [f"{s},{n}" for s, n in rows]) + "\n", encoding="utf-8")
+    body = [f"{s},{n}" + (f",{'|'.join(PEER_OVERRIDE[s])}" if s in PEER_OVERRIDE else "") for s, n in rows]
+    LIST.write_text("\n".join(head + body) + "\n", encoding="utf-8")
 
 
 def file_name(sym):
@@ -214,16 +218,19 @@ def peer_info(sym):
 def industry(info, self_sym):
     import yfinance as yf
     key = info.get("industryKey")
-    out = {"key": key, "name": info.get("industry"), "sector": info.get("sector"), "peers": []}
+    out = {"key": key, "name": info.get("industry"), "sector": info.get("sector"), "peers": [], "custom": self_sym in PEER_OVERRIDE}
+    if self_sym in PEER_OVERRIDE:
+        out["peers"] = [peer_info(s) for s in PEER_OVERRIDE[self_sym]]
     if not key:
         return out
     try:
         ind = yf.Industry(key)
         ov = ind.overview or {}
         out["overview"] = {k: ov.get(k) for k in ("companies_count", "market_cap", "market_weight", "employee_count") if k in ov}
-        top = ind.top_companies
-        syms = [s for s in (list(top.index) if top is not None else []) if s.upper() != self_sym.upper()][:PEERS]
-        out["peers"] = [peer_info(s) for s in syms]
+        if self_sym not in PEER_OVERRIDE:
+            top = ind.top_companies
+            syms = [s for s in (list(top.index) if top is not None else []) if s.upper() != self_sym.upper()][:PEERS]
+            out["peers"] = [peer_info(s) for s in syms]
     except Exception as e:  # noqa: BLE001
         print(f"  [{self_sym}] 產業資料失敗:{e}", flush=True)
     return out
@@ -302,7 +309,7 @@ def fetch_one(sym, name):
         "symbol": sym, "code": code_of(sym), "name": name or info.get("shortName") or sym,
         "nameEn": info.get("longName") or info.get("shortName"), "mkt": market_of(sym),
         "ccy": ccy, "finCcy": fin_ccy, "fx": round(fx, 6),
-        "updated": dt.datetime.now(TW).strftime("%Y-%m-%d %H:%M"),
+        "updated": dt.datetime.now(TW).strftime("%Y-%m-%d %H:%M"), "usd": round(fx_rate(ccy, "USD"), 6) if ccy else 1.0,
         "profile": {"sector": info.get("sector"), "industry": info.get("industry"), "country": info.get("country"),
                     "employees": info.get("fullTimeEmployees"), "website": info.get("website"),
                     "summary": (info.get("longBusinessSummary") or "")[:1500]},
@@ -326,7 +333,7 @@ def summary_row(d):
     tgt = d["targets"].get("mean")
     return {"symbol": d["symbol"], "code": d["code"], "name": d["name"], "mkt": d["mkt"], "ccy": d["ccy"],
             "file": file_name(d["symbol"]), "price": last, "chg": r4(last / prev - 1) if prev else None,
-            "mcap": q.get("mcap"), "evEbit": r4(ev / ebit_ttm, 2) if ev and ebit_ttm and ebit_ttm > 0 else None,
+            "mcap": q.get("mcap"), "mcapUsd": q["mcap"] * d.get("usd", 1.0) if q.get("mcap") else None, "evEbit": r4(ev / ebit_ttm, 2) if ev and ebit_ttm and ebit_ttm > 0 else None,
             "peerEvEbit": med, "fpe": q.get("fpe"), "tgt": tgt, "upside": r4(tgt / last - 1) if tgt and last else None,
             "buyPct": r4((rc.get("strongBuy", 0) + rc.get("buy", 0)) / tot) if tot else None,
             "industry": d["industry"].get("name"), "sector": d["industry"].get("sector")}
