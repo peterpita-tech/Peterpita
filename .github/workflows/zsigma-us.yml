@@ -21,6 +21,7 @@ on:
       - "zsigma-tw/**"
       - "mops-news/**"
       - "patterns/**"
+      - "sn/**"
       - ".github/workflows/zsigma-us.yml"
 
 permissions:
@@ -55,8 +56,14 @@ jobs:
         id: plan
         run: |
           if [ "${{ github.event_name }}" = workflow_dispatch ] && [ "${{ inputs.markets }}" = none ]; then
-            echo "us=false" >> "$GITHUB_OUTPUT"; echo "tw=false" >> "$GITHUB_OUTPUT"; echo "pat=false" >> "$GITHUB_OUTPUT"; exit 0
+            echo "us=false" >> "$GITHUB_OUTPUT"; echo "tw=false" >> "$GITHUB_OUTPUT"; echo "pat=false" >> "$GITHUB_OUTPUT"
+            echo "sn=true" >> "$GITHUB_OUTPUT"; exit 0   # SN 新增標的(sn.yml)會用 markets=none 觸發,要重抓 SN
           fi
+          # SN 走勢圖只在台股 / 美股收盤後、push、手動執行時重抓;其他排程沿用網站上的版本
+          case "${{ github.event.schedule }}" in
+            "30 7 * * 1-5"|"30 22 * * 1-5"|"") echo "sn=true"  >> "$GITHUB_OUTPUT" ;;
+            *)                                  echo "sn=false" >> "$GITHUB_OUTPUT" ;;
+          esac
           # K 線型態只在台股收盤後(15:30)、push、手動執行時掃描;盤中 K 棒還沒走完
           case "${{ github.event.schedule }}" in
             "30 7 * * 1-5"|"") echo "pat=true"  >> "$GITHUB_OUTPUT" ;;
@@ -101,6 +108,18 @@ jobs:
         working-directory: patterns
         run: python fetch_patterns.py
 
+      # SN 走勢圖:抓 sn/tickers.csv 的收盤價;沒輪到或失敗就複製網站上的上一版
+      - name: SN 標的股價
+        id: sn
+        continue-on-error: true
+        working-directory: sn
+        run: |
+          if [ "${{ steps.plan.outputs.sn }}" = true ]; then
+            python fetch_sn.py || python fetch_sn.py --mirror "$SITE/sn/"
+          else
+            python fetch_sn.py --mirror "$SITE/sn/" || python fetch_sn.py
+          fi
+
       # 重大訊息每次都更新;OpenAPI 只給當天資料,和網站上的上一版合併累積歷史
       - name: 台股重大訊息:公開資訊觀測站
         id: news
@@ -134,7 +153,7 @@ jobs:
           STRAT: ${{ hashFiles('strategies/策略選股.html') != '' && 'success' || 'missing' }}
           STRAT_US: ${{ hashFiles('strategies-us/策略選股_美股.html') != '' && 'success' || 'missing' }}
         run: |
-          mkdir -p _site/tw _site/news _site/strategies _site/strategies-us _site/patterns
+          mkdir -p _site/tw _site/news _site/strategies _site/strategies-us _site/patterns _site/sn
           touch _site/.nojekyll
           if [ "$US" = success ]; then
             cp "zsigma-us/籌碼結構掃描_美股.html" _site/index.html
@@ -171,6 +190,8 @@ jobs:
           else
             curl -fsSL "$SITE/strategies-us/" -o _site/strategies-us/index.html || cp strategies-us/index.html _site/strategies-us/index.html
           fi
+          cp sn/index.html _site/sn/index.html
+          if [ -f sn/data/index.json ]; then cp -r sn/data _site/sn/data; else echo "::warning::SN 股價資料不存在"; fi
           if [ "$US" != success ] && [ "$TW" != success ] && [ "$NEWS" != success ] && [ "$STRAT" != success ]; then
             echo "::error::這次沒有任何市場更新成功"; exit 1
           fi

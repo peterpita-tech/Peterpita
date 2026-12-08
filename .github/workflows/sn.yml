@@ -1,0 +1,57 @@
+name: SN 新增標的
+
+# 在 Actions 頁面按「Run workflow」輸入代碼 → 驗證有資料 → 寫進 sn/tickers.csv → 觸發網站發布(會重抓 SN 股價)。
+# 也可以直接在 GitHub 上編輯 sn/tickers.csv,存檔後網站會自動更新。
+on:
+  workflow_dispatch:
+    inputs:
+      add:
+        description: "新增標的:代碼 名稱,多檔用逗號分隔。台股打數字即可(自動判斷上市/上櫃),例:6488 環球晶, AAPL 蘋果"
+        default: ""
+      remove:
+        description: "移除標的(選填):Yahoo 代碼,例:INTC, 2303.TW"
+        default: ""
+
+permissions:
+  contents: write         # 把 tickers.csv 存回 repo
+  actions: write          # 觸發網站發布
+
+concurrency:
+  group: sn-tickers
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: sn/requirements.txt
+
+      - run: pip install -r sn/requirements.txt
+
+      - name: 更新標的清單並試抓
+        working-directory: sn
+        env:
+          ADD: ${{ inputs.add }}
+          REMOVE: ${{ inputs.remove }}
+        run: python fetch_sn.py --add "$ADD" --remove "$REMOVE"
+
+      - name: 存回 tickers.csv
+        run: |
+          if git diff --quiet -- sn/tickers.csv; then echo "清單沒有變動"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add sn/tickers.csv
+          git commit -m "SN: 更新標的清單(+${{ inputs.add }} -${{ inputs.remove }})"
+          git push
+
+      - name: 觸發網站發布
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run zsigma-us.yml --ref "${{ github.ref_name }}" -f markets=none
