@@ -3,8 +3,9 @@ name: 甘乃準指標(小外資台指期籌碼)
 # 期交所大約 15:00~16:30 公布三大法人與大額交易人資料。抓完存進 cache,再觸發網站發布流程(只發布)。
 on:
   schedule:
-    # 台灣週一~週五 16:40、18:40(第二次是補抓,怕期交所晚公布)
-    - cron: "40 8,10 * * 1-5"
+    # 台灣週一~週五 16:40 起每 1~2 小時一次到 23:40。GitHub 的排程常延遲或漏跑,
+    # 多排幾次;已有當天資料或期交所還沒公布時,一分鐘內結束、不發布。
+    - cron: "40 8,9,10,11,13,15 * * 1-5"
   workflow_dispatch:
   push:
     paths:
@@ -38,22 +39,25 @@ jobs:
       - run: pip install -r gann/requirements.txt
 
       - name: 抓期交所資料、計算大小外資
+        id: fetch
         working-directory: gann
         run: python fetch_gann.py --prev "$SITE/gann/data.json"
 
       - uses: actions/upload-artifact@v4
+        if: steps.fetch.outputs.changed == 'true'
         with:
           name: gann-data
           path: gann/data.json
 
       - name: 保存資料
+        if: steps.fetch.outputs.changed == 'true'
         uses: actions/cache/save@v4
         with:
           path: gann/data.json
           key: gann-out-${{ github.run_id }}
 
       - name: 觸發網站發布
-        if: github.ref_name == github.event.repository.default_branch
+        if: steps.fetch.outputs.changed == 'true' && github.ref_name == github.event.repository.default_branch
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run zsigma-us.yml --ref "${{ github.ref_name }}" -f markets=none
