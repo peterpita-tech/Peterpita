@@ -327,6 +327,175 @@ def news_google(q):
     return out
 
 
+# ---------- 營運消息:官方月營收(台股)、評等變化與財報驚喜(Yahoo)
+_REV_TW = None
+_REV_LOCK = __import__("threading").Lock()
+
+
+def _pick(row, *pats):
+    """依欄名關鍵字取值(證交所與櫃買中心的欄名寫法不同)。"""
+    for k, v in row.items():
+        kk = str(k).replace(" ", "")
+        if all(p in kk for p in pats):
+            return v
+    return None
+
+
+def _f(v):
+    try:
+        return float(str(v).replace(",", "").strip())
+    except (TypeError, ValueError):
+        return None
+
+
+def tw_revenue_all():
+    """證交所 / 櫃買中心「每月營業收入彙總表」,一次抓全部公司最新月份(千元)。"""
+    global _REV_TW
+    with _REV_LOCK:
+        if _REV_TW is not None:
+            return _REV_TW
+        out = {}
+        for url in ("https://openapi.twse.com.tw/v1/opendata/t187ap05_L",
+                    "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap05_O"):
+            r = _get(url)
+            rows = []
+            try:
+                rows = r.json() if r is not None else []
+            except Exception:  # noqa: BLE001
+                rows = []
+            if rows:
+                print(f"[stock] 月營收 {url.split('/')[-1]} {len(rows)} 筆,欄位:{list(rows[0].keys())[:14]}", flush=True)
+            for x in rows:
+                code = str(_pick(x, "公司代號") or _pick(x, "CompanyCode") or _pick(x, "SecuritiesCompanyCode") or "").strip()
+                ym = str(_pick(x, "資料年月") or _pick(x, "DataYearMonth") or "").strip()
+                cur = _f(_pick(x, "當月營收") or _pick(x, "Revenue", "CurrentMonth"))
+                if not code or cur is None:
+                    continue
+                y, m = (int(ym[:-2]), int(ym[-2:])) if re.fullmatch(r"\d{4,5}", ym) else (None, None)
+                if y and y < 1911:
+                    y += 1911
+                out[code] = {
+                    "ym": f"{y}-{m:02d}" if y else ym, "rev": cur,
+                    "prev": _f(_pick(x, "上月營收")), "ly": _f(_pick(x, "去年當月營收")),
+                    "mom": _f(_pick(x, "上月比較增減")), "yoy": _f(_pick(x, "去年同月增減")),
+                    "cum": _f(_pick(x, "當月累計營收")), "cumYoy": _f(_pick(x, "前期比較增減")),
+                    "note": (str(_pick(x, "備註") or "").strip() or None),
+                }
+        print(f"[stock] 月營收共 {len(out)} 家", flush=True)
+        _REV_TW = out
+        return out
+
+
+def rating_changes(t, days=45):
+    """近期分析師評等與目標價變化(只統計,不存券商名稱)。"""
+    try:
+        df = t.upgrades_downgrades
+    except Exception:  # noqa: BLE001
+        return {}
+    if df is None or getattr(df, "empty", True):
+        return {}
+    try:
+        df = df.copy()
+        idx = df.index.tz_localize(None) if getattr(df.index, "tz", None) is not None else df.index
+        df.index = idx
+        df = df[df.index >= dt.datetime.now() - dt.timedelta(days=days)].sort_index(ascending=False)
+    except Exception:  # noqa: BLE001
+        return {}
+    act = df["Action"].astype(str).str.lower() if "Action" in df else None
+    pta = df["priceTargetAction"].astype(str).str.lower() if "priceTargetAction" in df else None
+    out = {"days": days, "n": int(len(df)),
+           "up": int((act == "up").sum()) if act is not None else 0,
+           "down": int((act == "down").sum()) if act is not None else 0,
+           "init": int((act == "init").sum()) if act is not None else 0,
+           "ptUp": int(pta.str.startswith("raise").sum()) if pta is not None else 0,
+           "ptDown": int(pta.str.startswith("lower").sum()) if pta is not None else 0}
+    chg = []
+    if {"currentPriceTarget", "priorPriceTarget"} <= set(df.columns):
+        for c, p in zip(df["currentPriceTarget"], df["priorPriceTarget"]):
+            c, p = num(c), num(p)
+            if c and p and p > 0:
+                chg.append(c / p - 1)
+    out["ptChg"] = r4(sum(chg) / len(chg)) if chg else None
+    out["items"] = [{"d": str(i.date()), "a": str(r.get("Action") or ""), "to": str(r.get("ToGrade") or ""),
+                     "from": str(r.get("FromGrade") or ""), "pt": num(r.get("currentPriceTarget")),
+                     "ptPrior": num(r.get("priorPriceTarget"))} for i, r in df.head(8).iterrows()]
+    return out
+
+
+def earnings_hist(t, fx=1.0):
+    """最近幾季 EPS 實際 vs 預估(財報驚喜)。"""
+    try:
+        df = t.earnings_history
+    except Exception:  # noqa: BLE001
+        return []
+    if df is None or getattr(df, "empty", True):
+        return []
+    out = []
+    for i, r in df.tail(4).iterrows():
+        a, e = num(r.get("epsActual")), num(r.get("epsEstimate"))
+        out.append({"q": str(getattr(i, "date", lambda: i)()), "act": r4(a * fx if a is not None else None, 3),
+                    "est": r4(e * fx if e is not None else None, 3), "surp": r4(num(r.get("surprisePercent")))})
+    return out
+
+
+# ---------- 新聞事件:把同一事件的新聞歸在一起,依重要性挑出前幾件
+_KEY = re.compile(r"營收|財測|展望|法說|目標價|評等|調升|調降|EPS|每股|毛利|獲利|訂單|擴產|產能|漲價|併購|收購|裁員|罰|訴訟|調查|審查|禁令|關稅|"
+                  r"earnings|revenue|guidance|outlook|forecast|target|upgrade|downgrade|margin|profit|orders?|capacity|"
+                  r"acqui|merger|layoff|lawsuit|probe|investigation|tariff|ban|recall|beat|miss", re.I)
+_TIER = re.compile(r"Reuters|Bloomberg|CNBC|Wall Street Journal|WSJ|Financial Times|Barron|MarketWatch|Associated Press|"
+                   r"經濟日報|工商時報|中央社|聯合新聞網|自由時報|鉅亨|MoneyDJ|財訊|商業周刊|天下", re.I)
+
+
+_FLUFF = re.compile(r"years? ago|\$1,000|\$10,000|should you buy|better buy|smarter buy|prediction:|is it (too late|a buy)|stocks? to buy|"
+                    r"dividend.*stocks|millionaire|buy and hold|forever|here'?s why|top \d+ |\d+ (ai|tech|growth) stocks|"
+                    r"年前的|值得買|更明智|穩賺|存股", re.I)
+_LOW = re.compile(r"Motley Fool|24/7 Wall|TIKR|Simply Wall|Zacks|InvestorPlace|Benzinga|GuruFocus|Insider Monkey|Seeking Alpha", re.I)
+
+
+def _grams(s):
+    s = re.sub(r"[\s\W_]+", "", (s or "").lower())
+    return {s[i:i + 2] for i in range(len(s) - 1)}
+
+
+def news_events(items, names, k=3):
+    if not items:
+        return []
+    now = dt.datetime.now(dt.timezone.utc)
+    names = [n.lower() for n in names if n and len(n) >= 2]
+    clusters = []
+    for it in items:
+        g = _grams(it.get("tz") or it.get("t"))
+        for c in clusters:
+            if g and len(g & c["g"]) / max(1, len(g | c["g"])) >= 0.3:
+                c["items"].append(it)
+                c["g"] |= g
+                break
+        else:
+            clusters.append({"g": g, "items": [it]})
+    out = []
+    for c in clusters:
+        lead = max(c["items"], key=lambda x: (bool(_TIER.search(x.get("pub") or "")), len(x.get("sz") or x.get("sum") or "")))
+        title = lead.get("tz") or lead["t"]
+        text = f"{lead['t']} {title} {lead.get('sum') or ''}"
+        sc = 1.5 * (len(c["items"]) - 1)
+        sc += 2 if _KEY.search(text) else 0
+        sc += 1 if re.search(r"\d", title) else 0
+        sc += 1 if any(_TIER.search(x.get("pub") or "") for x in c["items"]) else 0
+        sc += 2 if any(n in text.lower() for n in names) else -1
+        sc -= 4 if _FLUFF.search(f"{lead['t']} {title}") else 0
+        sc -= 1 if _LOW.search(lead.get("pub") or "") else 0
+        try:
+            age = (now - dt.datetime.fromisoformat(str(lead.get("ts")).replace("Z", "+00:00"))).days
+            sc += 2 if age <= 3 else 1 if age <= 7 else 0
+        except Exception:  # noqa: BLE001
+            pass
+        s = re.split(r"(?<=[。！？!?])", (lead.get("sz") or "").strip())[0][:120]
+        out.append({"t": title, "s": s, "pub": lead.get("pub"), "ts": lead.get("ts"), "url": lead.get("url"),
+                    "n": len(c["items"]), "score": round(sc, 1)})
+    out.sort(key=lambda x: (x["score"], str(x["ts"] or "")), reverse=True)
+    return out[:k]
+
+
 def peer_info(sym):
     import yfinance as yf
     if sym in _PEER_CACHE:
@@ -431,6 +600,15 @@ def fetch_one(sym, name):
         nm = re.sub(r"[-*]?(KY|DR)$", "", (name or info.get("shortName") or code_of(sym)).strip())
         g = news_google(f"{nm} {code_of(sym)}") or news_google(nm)
         nws = g or nws
+    for x in nws:
+        x.setdefault("tz", x["t"])
+        x.setdefault("sz", x.get("sum") or "")
+    ops = {"ratings": rating_changes(t), "surprise": earnings_hist(t, fx)}
+    if sym.endswith((".TW", ".TWO")):
+        ops["monthly"] = tw_revenue_all().get(code_of(sym))
+    nm0 = name or info.get("shortName") or ""
+    events = news_events(nws, [nm0, re.sub(r"[-*]?(KY|DR)$", "", nm0), code_of(sym), sym.split(".")[0],
+                               (info.get("shortName") or "").split(" ")[0]])
     q = {
         "price": num(info.get("currentPrice") or info.get("regularMarketPrice")) or px[-1][4],
         "mcap": num(info.get("marketCap")), "ev": num(info.get("enterpriseValue")),
@@ -461,7 +639,7 @@ def fetch_one(sym, name):
         "quote": q, "bs": bs, "annual": annual, "quarterly": quarterly, "est": est,
         "targets": {k: num(pt.get(k)) for k in ("current", "mean", "median", "high", "low")} | {"n": num(info.get("numberOfAnalystOpinions"))},
         "rec": rec, "recKey": info.get("recommendationKey"),
-        "industry": industry(info, sym), "news": nws, "ohlcv": px, "group": infer_group(sym, info),
+        "industry": industry(info, sym), "news": nws, "events": events, "ops": ops, "ohlcv": px, "group": infer_group(sym, info),
     }
 
 
