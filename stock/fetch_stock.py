@@ -627,6 +627,7 @@ def plan(n, market):
 
 WORKERS = 4          # 每台機器同時抓幾檔
 ONE_TIMEOUT = 180    # 單檔超過幾秒就放棄(Yahoo 偶爾整個請求卡住)
+STREAK_STOP = 12     # 連續幾檔失敗或逾時就停止整份
 
 
 def _one(s, names, dumps):
@@ -650,8 +651,12 @@ def run_list(todo, names, dumps=()):
     ok, fail, hung = [], [], 0
     t0 = time.time()
     pool = ThreadPoolExecutor(WORKERS + 8)
-    queue, live, k = list(todo), {}, 0
+    queue, live, k, streak = list(todo), {}, 0, 0
     while queue or live:
+        if streak >= STREAK_STOP and queue:   # 連續失敗:這台機器多半被 Yahoo 擋了,剩下的保留上一版
+            print(f"[stock] 連續 {streak} 檔失敗,停止這份、其餘 {len(queue)} 檔保留上一版", flush=True)
+            fail += queue
+            queue = []
         while queue and len(live) < WORKERS:
             s = queue.pop(0)
             live[pool.submit(_one, s, names, dumps)] = (s, time.time())
@@ -662,16 +667,19 @@ def run_list(todo, names, dumps=()):
             try:
                 msg = f.result()
                 ok.append(s)
+                streak = 0
                 if k % 20 == 0 or len(todo) < 60 or "s" in msg and int(msg.rsplit("、", 1)[1][:-1]) > 60:
                     print(f"[stock] {k}/{len(todo)} {s} OK({msg}) 已用 {time.time() - t0:.0f}s", flush=True)
             except Exception as e:  # noqa: BLE001
                 fail.append(s)
+                streak += 1
                 print(f"  {s} 失敗:{str(e)[:160]}", flush=True)
         for f, (s, ts) in list(live.items()):
             if time.time() - ts > ONE_TIMEOUT:   # 卡住:放棄這檔,執行緒留在背景
                 live.pop(f)
                 k += 1
                 hung += 1
+                streak += 1
                 fail.append(s)
                 print(f"  {s} 超過 {ONE_TIMEOUT}s 放棄", flush=True)
                 if hung % 8 == 0:   # 卡住的執行緒占滿就換新的執行緒池
