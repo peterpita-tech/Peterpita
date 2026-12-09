@@ -122,6 +122,10 @@
   .bb li:last-child{border:none}
   .bb li small{display:block;color:var(--mute);font-size:12px;margin-top:2px}
   .bull h4{color:var(--up)} .bear h4{color:var(--down)}
+  .evs{margin-top:16px} .evs h5{font-size:13px;letter-spacing:2px;color:var(--mute,#80869a);margin-bottom:6px;font-weight:700}
+  .evs ol,.evs ul{padding-left:20px;line-height:1.75;font-size:14.5px} .evs li{margin-bottom:6px} .evs small{display:block;color:#80869a;font-size:12px}
+  .evs .tg{font-size:11.5px;border-radius:3px;padding:0 5px;margin-right:6px} .evs .tg.pos{background:rgba(38,166,154,.18);color:var(--up)} .evs .tg.neg{background:rgba(239,83,80,.16);color:var(--down)} .evs .tg.neu{background:#2a3040;color:#aab}
+  .ai{border-left:3px solid var(--gold,#d9b56b);padding:4px 0 4px 12px;margin-top:12px;font-size:15px;line-height:1.85} .ai small{display:block;color:#80869a;font-size:11.5px}
   .pill{display:inline-block;border:1px solid var(--rule2);color:var(--text);border-radius:999px;padding:1px 10px;font-size:12.5px;margin:0 6px 6px 0}
   .pill b{color:var(--gold)}
   .news{list-style:none;margin:0;padding:0;columns:2;column-gap:30px}
@@ -240,6 +244,8 @@
         <div class="lede" id="nLede"></div>
         <div class="meter" id="nMeter"></div><div class="meterL" id="nMeterL"></div>
         <div style="margin-top:14px" id="nThemes"></div>
+        <div class="evs" id="nEvents"></div>
+        <div class="evs" id="nOps"></div>
       </div>
       <div class="card bull"><h4>▲ 看多觀點 <small id="bullN"></small></h4><ul class="bb" id="bull"></ul></div>
       <div class="card bear"><h4>▼ 看空觀點與風險 <small id="bearN"></small></h4><ul class="bb" id="bear"></ul></div>
@@ -970,8 +976,9 @@ const THEMES = [["AI／資料中心", /\b(ai|gpu|data ?center|nvidia|compute|inf
   ["融資與負債", /\b(debt|bond|notes|financing|loan|credit|offering|convertible)\b|融資|發債|增資|債券/i], ["分析師評等", /\b(analyst|price target|upgrade|downgrade|rating|overweight|underweight)\b|目標價|評等|分析師/i],
   ["合約與客戶", /\b(contract|deal|customer|agreement|partnership|order|backlog)\b|合約|訂單|客戶|合作/i], ["併購", /\b(acquire|acquisition|merger|buyout|takeover)\b|併購|收購/i],
   ["法規與關稅", /\b(lawsuit|sec|probe|regulat\w*|antitrust|tariffs?|ban|export)\b|訴訟|關稅|管制|出口/i], ["股利與買回", /\b(dividend|buyback|repurchase)\b|股利|股息|買回|庫藏股/i]];
+const FLUFF = /years? ago|\$1,000|should you buy|better buy|smarter buy|prediction:|stocks? to buy|buy and hold|millionaire|年前的|值得買入|更明智|預測：/i;
 function newsAnalyze(){
-  const n = D.news || [];
+  const n = (D.news || []).filter(x=>!FLUFF.test(`${x.t} ${x.tz||""}`));
   let p=0, ng=0; const th = {};
   const items = n.map(x=>{ const s = `${x.t} ${x.sum||""} ${x.tz||""} ${x.sz||""}`; const a = (s.match(POS)||[]).length, b = (s.match(NEG)||[]).length;
     const tone = a>b ? "pos" : b>a ? "neg" : "neu"; if(tone==="pos") p++; if(tone==="neg") ng++;
@@ -988,6 +995,38 @@ function newsAnalyze(){
   D.news2 = {n: n.length, p, ng, tone, tops, items, bull, bear: [...bear, ...rk]};
   return D.news2;
 }
+
+// ------------------------------------------------------------------ 新聞重點事件、營運消息、AI 摘要
+const BROKER = /(花旗|摩根士丹利|大摩|小摩|摩根大通|高盛|美銀美林|美銀|瑞銀|麥格理|野村|里昂|匯豐|巴克萊|富國|傑富瑞|伯恩斯坦|德意志銀行|瑞穗|Citi(group)?|Morgan Stanley|J\.?P\.? ?Morgan|Goldman Sachs|BofA|Bank of America|UBS|Macquarie|Nomura|CLSA|HSBC|Barclays|Wells Fargo|Jefferies|Bernstein|Deutsche Bank|Mizuho|KeyBanc|Piper Sandler|Needham|Raymond James|Evercore|Wedbush|Oppenheimer|Truist|Stifel|Cantor Fitzgerald|BMO|RBC|TD Cowen|Loop Capital|Rosenblatt)(證券|投顧)?/g;
+const BROKER_TW = /(元大|凱基|富邦|國泰|永豐|群益|統一|兆豐|第一金|華南永昌|台新|玉山|中信|康和|日盛|宏遠|新光|元富|福邦|大華國際)(證券|投顧|證)/g;
+const noBroker = t => String(t||"").replace(BROKER, "外資").replace(BROKER_TW, "法人").replace(/外資(外資)+/g, "外資");
+const toneOf = t => { const a = (t.match(POS)||[]).length, b = (t.match(NEG)||[]).length; return a>b ? "pos" : b>a ? "neg" : "neu"; };
+function events(d){
+  if(d.ai?.events?.length) return d.ai.events.map(e=>({t: e.h, s: e.p, tone: e.tone==="利多" ? "pos" : e.tone==="利空" ? "neg" : "neu", ai: true}));
+  return (d.events || []).map(e=>({t: e.t, s: e.s, url: e.url, pub: e.pub, ts: e.ts, n: e.n, tone: toneOf(`${e.t} ${e.s||""}`)}));
+}
+function opsInfo(d){
+  const o = d.ops || {}, out = [];
+  let up = 0, dn = 0;
+  const m = o.monthly;
+  if(m && m.rev!=null){
+    const [y, mm] = String(m.ym||"").split("-");
+    out.push(`${mm ? +mm + " 月" : ""}營收 ${yi(m.rev*1000)} 億元${m.mom!=null ? `，月增 ${fx(m.mom,1)}%` : ""}${m.yoy!=null ? `、年增 ${fx(m.yoy,1)}%` : ""}${m.cumYoy!=null ? `，今年累計年增 ${fx(m.cumYoy,1)}%` : ""}`);
+    if(m.yoy!=null){ if(m.yoy>=10) up++; else if(m.yoy<0) dn++; }
+  }
+  const su = (o.surprise||[]).filter(x=>x.act!=null && x.est!=null).slice(-1)[0];
+  if(su){ let p = su.surp; if(p==null && su.est) p = su.act/su.est-1; if(p!=null && Math.abs(p)>3) p /= 100;
+    out.push(`最近一季 EPS ${fx(su.act,2)}，${p==null ? "" : p>=0 ? `優於預估 ${pc(p,0)}` : `低於預估 ${pc(-p,0)}`}`); if(p!=null){ if(p>0.02) up++; else if(p<-0.02) dn++; } }
+  const tr = (d.est?.epsTrend||[]).find(x=>x.period==="+1y" && x.now && x.d90);
+  if(tr){ const r = tr.now/tr.d90-1; out.push(`FY${d.fy0+2}E EPS 預估 90 天${r>=0 ? "上修" : "下修"} ${pc(Math.abs(r),1)}`); if(r>0.02) up++; else if(r<-0.02) dn++; }
+  const R = o.ratings;
+  if(R && R.n){ const pt = R.ptUp||R.ptDown ? `；目標價上調 ${R.ptUp} 家、下調 ${R.ptDown} 家${R.ptChg!=null ? `，平均變動 ${sp(R.ptChg,1)}` : ""}` : "";
+    if(R.up||R.down||pt) out.push(`近 ${R.days} 日評等調升 ${R.up} 家、調降 ${R.down} 家${pt}`);
+    if(R.up+R.ptUp > (R.down+R.ptDown)*1.5) up++; else if(R.down+R.ptDown > (R.up+R.ptUp)*1.5) dn++; }
+  const tail = up>dn ? "營運與預估動能偏正向" : dn>up ? "營運與預估動能轉弱" : out.length ? "營運動能持平" : "";
+  return {items: out, tail, up, dn};
+}
+function lastSentence(t){ const a = String(t||"").split(/(?<=[。；])/).filter(Boolean); return a.length>1 ? [a.slice(0,-1).join(""), a[a.length-1]] : ["", a[0]||""]; }
 function newsView(){
   const N = newsAnalyze(), n = N.n;
   $("nSub").textContent = n ? `近 ${n} 則` : "";
@@ -996,6 +1035,10 @@ function newsView(){
   $("nMeter").innerHTML = n ? `<i style="width:${N.p/n*100}%;background:var(--up)"></i><i style="width:${(n-N.p-N.ng)/n*100}%;background:#3a4254"></i><i style="width:${N.ng/n*100}%;background:var(--down)"></i>` : "";
   $("nMeterL").innerHTML = n ? `<span>正面 ${pc(N.p/n,0)}</span><span>負面 ${pc(N.ng/n,0)}</span>` : "";
   $("nThemes").innerHTML = N.tops.map(([k,c])=>`<span class="pill">${k} <b>${c}</b></span>`).join("");
+  const E = events(D), O = opsInfo(D), tg = t => `<span class="tg ${t}">${t==="pos"?"利多":t==="neg"?"利空":"中性"}</span>`;
+  $("nEvents").innerHTML = E.length ? `<h5>重點事件${D.ai?.events?.length ? "（AI 整理）" : ""}</h5><ol>${E.map(e=>`<li>${tg(e.tone)}${e.url ? `<a href="${esc(e.url)}" target="_blank" rel="noopener" style="color:inherit">${esc(e.t)}</a>` : esc(e.t)}${e.s ? `<small>${esc(e.s)}${e.n>1 ? `（${e.n} 則相關報導）` : ""}</small>` : ""}</li>`).join("")}</ol>` : "";
+  $("nOps").innerHTML = (O.items.length ? `<h5>營運消息</h5><ul>${O.items.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>` : "") +
+    (D.ai ? `<div class="ai">${esc(D.ai.news)}<br>${esc(D.ai.ops)}<small>AI 摘要（${esc(D.ai.date)}，依新聞與營運數據整理；非預測或保證）</small></div>` : "");
   const li = a => a.slice(0,5).map(x=>`<li>${x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener" style="color:inherit">${esc(x.t)}</a>` : esc(x.t)}<small>${esc(x.s)}</small></li>`).join("");
   $("bull").innerHTML = li(N.bull) || `<li class="flat">近期新聞沒有明顯利多。</li>`; $("bullN").textContent = N.bull.length ? `${N.bull.length} 則` : "";
   $("bear").innerHTML = li(N.bear) || `<li class="flat">近期新聞沒有明顯利空，財務與估值指標也沒有異常。</li>`; $("bearN").textContent = N.bear.length ? `${N.bear.length} 則` : "";
@@ -1163,14 +1206,23 @@ function reportData(){
     else if(v.key==="dcf") Bv = `DCF 每股價值 ${px(v.ps)}，現價隱含年增 ${pc(v.cur,0)}`;
     else Bv = `股價淨值比 ${fx(v.cur,2)} 倍`;
   }
-  const title = `${d.name}：${[A, Bv].filter(Boolean).join("，") || D.title}`;
-  // 一、新聞
-  const top = N.tops[0]?.[0], nb = N.bull.filter(x=>x.s!=="分析師共識"), nr = N.bear.filter(x=>x.s!=="分析師共識"), q1 = a => a.length ? `「${cut(a[0].t, 38)}」` : "";
-  const s1 = {h: `近期新聞：情緒${N.tone}${top ? `，焦點在${top}` : ""}`,
-    p: N.n ? `近 ${N.n} 則新聞正面 ${N.p} 則、負面 ${N.ng} 則${nb.length ? `；看多：${q1(nb)}` : ""}${nr.length ? `；看空：${q1(nr)}` : ""}；` : `近期沒有相關新聞${N.bear.length ? `；風險：${cut(N.bear[0].t, 40)}` : ""}；`,
-    b: c.t.mean ? `分析師 ${d.targets.n || c.tot} 位、買進比重 ${pc(c.buy,0)}，平均目標價 ${px(c.t.mean)}（${sp(c.t.mean/d.price-1)}）。` : `目前沒有分析師目標價。`};
-  // 二、營運展望
-  const s2 = {h: `營運展望：${NR.exTail || NR.opTail || "留意預估修正方向"}`, p: cut(NR.op || "沒有財報資料", 120) + "；", b: cut(NR.ex || "", 70) + "。"};
+  const title = d.ai?.headline ? `${d.name}：${noBroker(d.ai.headline)}` : `${d.name}：${[A, Bv].filter(Boolean).join("，") || D.title}`;
+  // 一、新聞重點(AI 摘要優先,其次是新聞事件)
+  const E = events(d), O = opsInfo(d), ai = d.ai, tw = {pos:"利多", neg:"利空", neu:"中性"};
+  const nt = ai ? ai.tone : N.tone;
+  let s1;
+  if(ai?.news){ const [a, b] = lastSentence(noBroker(ai.news)); s1 = {h: `近期新聞重點：情緒${nt}${E[0] && E[0].t.length<=16 ? `，焦點在${noBroker(E[0].t)}` : ""}`, p: a, b}; }
+  else { const ev = E.slice(0,2).map((e,i)=>`${"①②③"[i]}${cut(noBroker(e.t), 30)}（${tw[e.tone]}）`).join("；");
+    s1 = {h: `近期新聞重點：情緒${nt}${N.tops[0] ? `，焦點在${N.tops[0][0]}` : ""}`,
+      p: ev ? ev + "；" : N.n ? `近 ${N.n} 則新聞正面 ${N.p} 則、負面 ${N.ng} 則；` : "近期沒有相關新聞；",
+      b: `新聞情緒${nt}${N.n ? `（正面 ${N.p}、負面 ${N.ng}）` : ""}。`}; }
+  // 二、營運消息與目標價
+  const tgt = c.t.mean ? `分析師 ${d.targets.n || c.tot} 位、買進比重 ${pc(c.buy,0)}，平均目標價 ${px(c.t.mean)}（${sp(c.t.mean/d.price-1)}）` : "";
+  let s2;
+  if(ai?.ops){ const [a, b] = lastSentence(noBroker(ai.ops)); s2 = {h: `營運消息：${O.tail || "留意預估修正方向"}`, p: a, b: b || (tgt ? tgt + "。" : "")}; }
+  else s2 = {h: `營運消息：${O.tail || NR.exTail || NR.opTail || "留意預估修正方向"}`,
+    p: cut(O.items.length ? O.items.slice(0,2).join("；") : (NR.op || "沒有財報資料"), 92) + "；",
+    b: tgt ? tgt + "。" : cut(NR.ex || "目前沒有分析師目標價", 60) + "。"};
   // 三、估值
   const posT = v.key==="pe" && v.pos ? (v.pos==="低於" ? "前瞻本益比低於族群合理區間" : v.pos==="高於" ? "前瞻本益比高於族群合理區間" : "前瞻本益比落在族群合理區間") : `${MNAME[v.key]}基本情境 ${v.ok && v.ps>0 ? cs + px(v.ps) : "不適用"}`;
   const s3 = {h: `估值：${posT}`, p: cut(NR.vaCore || `${MNAME[v.key]}在目前資料下不適用`, 130) + (NR.vaTail ? "，" : "。"), b: NR.vaTail ? NR.vaTail + "。" : ""};
@@ -1187,7 +1239,7 @@ function reportData(){
   return {tag: `個股評論｜${d.name}`, title, secs: [s1, s2, s3], tTitle: "技術面：股價、均線與壓力支撐", levels: pick,
     vTitle, big, bigSub, vHead: [`情境`, `${v.mName}區間`, `隱含股價`], rows, baseLine, ok: v.ok,
     cons: c.t.mean ? {t: `${cs}${px(c.t.mean)}`, u: sp(c.t.mean/d.price-1)} : null, buy: c.buy!=null ? pc(c.buy,0) : null,
-    src: `資料來源：Yahoo Finance、${d.mkt==="台股" ? "Google 新聞" : "Google 翻譯"}、${d.mkt==="台股" ? "證交所／櫃買中心" : "Nasdaq"}（${d.updated}）。註：價量區間依成交量分布整理為約值；估值為情境試算，非預測或保證。`};
+    src: `資料來源：Yahoo Finance、${d.mkt==="台股" ? "Google 新聞、證交所／櫃買中心月營收" : "Google 翻譯、Nasdaq"}（${d.updated}）。註：${d.ai ? "新聞與營運摘要由 AI 依公開新聞整理；" : ""}價量區間依成交量分布整理為約值；估值為情境試算，非預測或保證。`};
 }
 const RW = 1200, RH = 900, CW = 552, CH = 232;   // 一頁式報告 4:3
 function reportHTML(){

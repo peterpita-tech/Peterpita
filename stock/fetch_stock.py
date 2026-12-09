@@ -327,6 +327,175 @@ def news_google(q):
     return out
 
 
+# ---------- 營運消息:官方月營收(台股)、評等變化與財報驚喜(Yahoo)
+_REV_TW = None
+_REV_LOCK = __import__("threading").Lock()
+
+
+def _pick(row, *pats):
+    """依欄名關鍵字取值(證交所與櫃買中心的欄名寫法不同)。"""
+    for k, v in row.items():
+        kk = str(k).replace(" ", "")
+        if all(p in kk for p in pats):
+            return v
+    return None
+
+
+def _f(v):
+    try:
+        return float(str(v).replace(",", "").strip())
+    except (TypeError, ValueError):
+        return None
+
+
+def tw_revenue_all():
+    """證交所 / 櫃買中心「每月營業收入彙總表」,一次抓全部公司最新月份(千元)。"""
+    global _REV_TW
+    with _REV_LOCK:
+        if _REV_TW is not None:
+            return _REV_TW
+        out = {}
+        for url in ("https://openapi.twse.com.tw/v1/opendata/t187ap05_L",
+                    "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap05_O"):
+            r = _get(url)
+            rows = []
+            try:
+                rows = r.json() if r is not None else []
+            except Exception:  # noqa: BLE001
+                rows = []
+            if rows:
+                print(f"[stock] 月營收 {url.split('/')[-1]} {len(rows)} 筆,欄位:{list(rows[0].keys())[:14]}", flush=True)
+            for x in rows:
+                code = str(_pick(x, "公司代號") or _pick(x, "CompanyCode") or _pick(x, "SecuritiesCompanyCode") or "").strip()
+                ym = str(_pick(x, "資料年月") or _pick(x, "DataYearMonth") or "").strip()
+                cur = _f(_pick(x, "當月營收") or _pick(x, "Revenue", "CurrentMonth"))
+                if not code or cur is None:
+                    continue
+                y, m = (int(ym[:-2]), int(ym[-2:])) if re.fullmatch(r"\d{4,5}", ym) else (None, None)
+                if y and y < 1911:
+                    y += 1911
+                out[code] = {
+                    "ym": f"{y}-{m:02d}" if y else ym, "rev": cur,
+                    "prev": _f(_pick(x, "上月營收")), "ly": _f(_pick(x, "去年當月營收")),
+                    "mom": _f(_pick(x, "上月比較增減")), "yoy": _f(_pick(x, "去年同月增減")),
+                    "cum": _f(_pick(x, "當月累計營收")), "cumYoy": _f(_pick(x, "前期比較增減")),
+                    "note": (str(_pick(x, "備註") or "").strip() or None),
+                }
+        print(f"[stock] 月營收共 {len(out)} 家", flush=True)
+        _REV_TW = out
+        return out
+
+
+def rating_changes(t, days=45):
+    """近期分析師評等與目標價變化(只統計,不存券商名稱)。"""
+    try:
+        df = t.upgrades_downgrades
+    except Exception:  # noqa: BLE001
+        return {}
+    if df is None or getattr(df, "empty", True):
+        return {}
+    try:
+        df = df.copy()
+        idx = df.index.tz_localize(None) if getattr(df.index, "tz", None) is not None else df.index
+        df.index = idx
+        df = df[df.index >= dt.datetime.now() - dt.timedelta(days=days)].sort_index(ascending=False)
+    except Exception:  # noqa: BLE001
+        return {}
+    act = df["Action"].astype(str).str.lower() if "Action" in df else None
+    pta = df["priceTargetAction"].astype(str).str.lower() if "priceTargetAction" in df else None
+    out = {"days": days, "n": int(len(df)),
+           "up": int((act == "up").sum()) if act is not None else 0,
+           "down": int((act == "down").sum()) if act is not None else 0,
+           "init": int((act == "init").sum()) if act is not None else 0,
+           "ptUp": int(pta.str.startswith("raise").sum()) if pta is not None else 0,
+           "ptDown": int(pta.str.startswith("lower").sum()) if pta is not None else 0}
+    chg = []
+    if {"currentPriceTarget", "priorPriceTarget"} <= set(df.columns):
+        for c, p in zip(df["currentPriceTarget"], df["priorPriceTarget"]):
+            c, p = num(c), num(p)
+            if c and p and p > 0:
+                chg.append(c / p - 1)
+    out["ptChg"] = r4(sum(chg) / len(chg)) if chg else None
+    out["items"] = [{"d": str(i.date()), "a": str(r.get("Action") or ""), "to": str(r.get("ToGrade") or ""),
+                     "from": str(r.get("FromGrade") or ""), "pt": num(r.get("currentPriceTarget")),
+                     "ptPrior": num(r.get("priorPriceTarget"))} for i, r in df.head(8).iterrows()]
+    return out
+
+
+def earnings_hist(t, fx=1.0):
+    """最近幾季 EPS 實際 vs 預估(財報驚喜)。"""
+    try:
+        df = t.earnings_history
+    except Exception:  # noqa: BLE001
+        return []
+    if df is None or getattr(df, "empty", True):
+        return []
+    out = []
+    for i, r in df.tail(4).iterrows():
+        a, e = num(r.get("epsActual")), num(r.get("epsEstimate"))
+        out.append({"q": str(getattr(i, "date", lambda: i)()), "act": r4(a * fx if a is not None else None, 3),
+                    "est": r4(e * fx if e is not None else None, 3), "surp": r4(num(r.get("surprisePercent")))})
+    return out
+
+
+# ---------- 新聞事件:把同一事件的新聞歸在一起,依重要性挑出前幾件
+_KEY = re.compile(r"營收|財測|展望|法說|目標價|評等|調升|調降|EPS|每股|毛利|獲利|訂單|擴產|產能|漲價|併購|收購|裁員|罰|訴訟|調查|審查|禁令|關稅|"
+                  r"earnings|revenue|guidance|outlook|forecast|target|upgrade|downgrade|margin|profit|orders?|capacity|"
+                  r"acqui|merger|layoff|lawsuit|probe|investigation|tariff|ban|recall|beat|miss", re.I)
+_TIER = re.compile(r"Reuters|Bloomberg|CNBC|Wall Street Journal|WSJ|Financial Times|Barron|MarketWatch|Associated Press|"
+                   r"經濟日報|工商時報|中央社|聯合新聞網|自由時報|鉅亨|MoneyDJ|財訊|商業周刊|天下", re.I)
+
+
+_FLUFF = re.compile(r"years? ago|\$1,000|\$10,000|should you buy|better buy|smarter buy|prediction:|is it (too late|a buy)|stocks? to buy|"
+                    r"dividend.*stocks|millionaire|buy and hold|forever|here'?s why|top \d+ |\d+ (ai|tech|growth) stocks|"
+                    r"年前的|值得買|更明智|穩賺|存股", re.I)
+_LOW = re.compile(r"Motley Fool|24/7 Wall|TIKR|Simply Wall|Zacks|InvestorPlace|Benzinga|GuruFocus|Insider Monkey|Seeking Alpha", re.I)
+
+
+def _grams(s):
+    s = re.sub(r"[\s\W_]+", "", (s or "").lower())
+    return {s[i:i + 2] for i in range(len(s) - 1)}
+
+
+def news_events(items, names, k=3):
+    if not items:
+        return []
+    now = dt.datetime.now(dt.timezone.utc)
+    names = [n.lower() for n in names if n and len(n) >= 2]
+    clusters = []
+    for it in items:
+        g = _grams(it.get("tz") or it.get("t"))
+        for c in clusters:
+            if g and len(g & c["g"]) / max(1, len(g | c["g"])) >= 0.3:
+                c["items"].append(it)
+                c["g"] |= g
+                break
+        else:
+            clusters.append({"g": g, "items": [it]})
+    out = []
+    for c in clusters:
+        lead = max(c["items"], key=lambda x: (bool(_TIER.search(x.get("pub") or "")), len(x.get("sz") or x.get("sum") or "")))
+        title = lead.get("tz") or lead["t"]
+        text = f"{lead['t']} {title} {lead.get('sum') or ''}"
+        sc = 1.5 * (len(c["items"]) - 1)
+        sc += 2 if _KEY.search(text) else 0
+        sc += 1 if re.search(r"\d", title) else 0
+        sc += 1 if any(_TIER.search(x.get("pub") or "") for x in c["items"]) else 0
+        sc += 2 if any(n in text.lower() for n in names) else -1
+        sc -= 4 if _FLUFF.search(f"{lead['t']} {title}") else 0
+        sc -= 1 if _LOW.search(lead.get("pub") or "") else 0
+        try:
+            age = (now - dt.datetime.fromisoformat(str(lead.get("ts")).replace("Z", "+00:00"))).days
+            sc += 2 if age <= 3 else 1 if age <= 7 else 0
+        except Exception:  # noqa: BLE001
+            pass
+        s = re.split(r"(?<=[。！？!?])", (lead.get("sz") or "").strip())[0][:120]
+        out.append({"t": title, "s": s, "pub": lead.get("pub"), "ts": lead.get("ts"), "url": lead.get("url"),
+                    "n": len(c["items"]), "score": round(sc, 1)})
+    out.sort(key=lambda x: (x["score"], str(x["ts"] or "")), reverse=True)
+    return out[:k]
+
+
 def peer_info(sym):
     import yfinance as yf
     if sym in _PEER_CACHE:
@@ -431,6 +600,15 @@ def fetch_one(sym, name):
         nm = re.sub(r"[-*]?(KY|DR)$", "", (name or info.get("shortName") or code_of(sym)).strip())
         g = news_google(f"{nm} {code_of(sym)}") or news_google(nm)
         nws = g or nws
+    for x in nws:
+        x.setdefault("tz", x["t"])
+        x.setdefault("sz", x.get("sum") or "")
+    ops = {"ratings": rating_changes(t), "surprise": earnings_hist(t, fx)}
+    if sym.endswith((".TW", ".TWO")):
+        ops["monthly"] = tw_revenue_all().get(code_of(sym))
+    nm0 = name or info.get("shortName") or ""
+    events = news_events(nws, [nm0, re.sub(r"[-*]?(KY|DR)$", "", nm0), code_of(sym), sym.split(".")[0],
+                               (info.get("shortName") or "").split(" ")[0]])
     q = {
         "price": num(info.get("currentPrice") or info.get("regularMarketPrice")) or px[-1][4],
         "mcap": num(info.get("marketCap")), "ev": num(info.get("enterpriseValue")),
@@ -461,8 +639,115 @@ def fetch_one(sym, name):
         "quote": q, "bs": bs, "annual": annual, "quarterly": quarterly, "est": est,
         "targets": {k: num(pt.get(k)) for k in ("current", "mean", "median", "high", "low")} | {"n": num(info.get("numberOfAnalystOpinions"))},
         "rec": rec, "recKey": info.get("recommendationKey"),
-        "industry": industry(info, sym), "news": nws, "ohlcv": px, "group": infer_group(sym, info),
+        "industry": industry(info, sym), "news": nws, "events": events, "ops": ops, "ohlcv": px, "group": infer_group(sym, info),
     }
+
+
+# ---------- 自選清單:用 Claude 讀新聞與營運數據,寫成報告用的重點摘要
+AI_MODEL = os.environ.get("STOCK_AI_MODEL") or "claude-opus-5-5"
+AI_SYSTEM = """你是台灣的股票研究員,替投資人撰寫個股評論的「近期新聞重點」與「營運消息」。
+寫作規範:
+- 繁體中文、書面語、研究評論口吻;主詞用「我們」,稱讀者為「投資人」。
+- 內文不寫任何券商、投顧或研究機構名稱,改用「市場共識」「分析師」「外資」等中性主詞;公司本身與客戶、競爭者可以提名。
+- 不用「看」「盯」表示觀察(改用「關注」「觀察」),不用「得」字、「很」、「不是…而是」、「必然」「勢必」。
+- 區分「事件衝擊信心」與「實際衝擊基本面」;沒有證據的推論不寫。
+- 只根據提供的新聞與數據撰寫,不補充外部資訊;數字照原資料,不自行推算未提供的數字。
+- 預估與判讀結尾加註「(非預測或保證)」。"""
+
+AI_SCHEMA = {
+    "type": "object", "additionalProperties": False,
+    "required": ["headline", "tone", "events", "news", "ops", "view"],
+    "properties": {
+        "headline": {"type": "string", "description": "報告標題的論點,18–30 字,含一個數字"},
+        "tone": {"type": "string", "enum": ["偏多", "中性", "偏空"]},
+        "events": {"type": "array", "description": "近期最重要的 2–3 件事", "items": {
+            "type": "object", "additionalProperties": False, "required": ["h", "p", "tone"],
+            "properties": {"h": {"type": "string", "description": "事件標題,12–22 字"},
+                           "p": {"type": "string", "description": "事件與影響,40–70 字"},
+                           "tone": {"type": "string", "enum": ["利多", "中性", "利空"]}}}},
+        "news": {"type": "string", "description": "近期新聞重點段落,70–95 字,最後一句為判斷"},
+        "ops": {"type": "string", "description": "營運消息與目標價段落(月營收、財報、評等與預估修正、分析師目標價),70–95 字,最後一句為判斷"},
+        "view": {"type": "string", "description": "一句話結論,30–50 字,結尾(非預測或保證)"},
+    },
+}
+
+
+def _ai_input(d):
+    q, t, est = d.get("quote") or {}, d.get("targets") or {}, d.get("est") or {}
+    lines = [f"公司:{d['name']}({d['code']},{d['mkt']}),{(d.get('profile') or {}).get('industry') or ''}",
+             f"資料時間:{d.get('updated')};收盤價 {q.get('price')} {d.get('ccy')};52 週高低 {q.get('hi52')} / {q.get('lo52')}",
+             f"前瞻本益比 {q.get('fpe')};近四季 EPS {q.get('teps')};預估 EPS(下一年度){q.get('feps')}",
+             f"分析師目標價:均值 {t.get('mean')}、中位數 {t.get('median')}、區間 {t.get('low')}–{t.get('high')}、{t.get('n')} 位;評等 {json.dumps(d.get('rec') or {}, ensure_ascii=False)}"]
+    for p in est.get("epsTrend") or []:
+        lines.append(f"EPS 預估修正({p['period']}):最新 {p.get('now')}、7 天前 {p.get('d7')}、30 天前 {p.get('d30')}、90 天前 {p.get('d90')}")
+    for p in est.get("rev") or []:
+        lines.append(f"營收預估({p['period']}):{p.get('avg')},成長 {p.get('growth')}")
+    qs = (d.get("quarterly") or [])[-4:]
+    for x in qs:
+        gm = x["gp"] / x["rev"] if x.get("gp") and x.get("rev") else None
+        lines.append(f"季報 {x['end']}:營收 {x.get('rev')}、毛利率 {round(gm * 100, 1) if gm else None}%、淨利 {x.get('ni')}")
+    ops = d.get("ops") or {}
+    if ops.get("monthly"):
+        lines.append("官方月營收(千元):" + json.dumps(ops["monthly"], ensure_ascii=False))
+    if ops.get("ratings"):
+        r = {k: v for k, v in ops["ratings"].items() if k != "items"}
+        lines.append("近 45 日評等與目標價變化:" + json.dumps(r, ensure_ascii=False))
+    if ops.get("surprise"):
+        lines.append("近幾季 EPS 實際 vs 預估:" + json.dumps(ops["surprise"], ensure_ascii=False))
+    lines.append("\n近期新聞(新到舊):")
+    for n in (d.get("news") or [])[:15]:
+        lines.append(f"- [{(n.get('ts') or '')[:10]}|{n.get('pub')}] {n.get('t')}|{n.get('tz') or ''}|{n.get('sum') or ''}")
+    return "\n".join(lines)
+
+
+def ai_summaries(only=None):
+    """自選清單裡今天更新過、還沒有今天摘要的個股,請 Claude 寫摘要存進 d['ai']。"""
+    if not os.environ.get("ANTHROPIC_API_KEY"):
+        print("[stock] 沒有設定 ANTHROPIC_API_KEY,略過 AI 摘要", flush=True)
+        return
+    import anthropic
+    client = anthropic.Anthropic()
+    today = dt.datetime.now(TW).strftime("%Y-%m-%d")
+    watch = [s for s, _ in read_list()] if not only else only
+    done = 0
+    for s in watch:
+        f = OUT / file_name(s)
+        if not f.exists():
+            continue
+        d = json.loads(f.read_text(encoding="utf-8"))
+        if not str(d.get("updated", "")).startswith(today) or (d.get("ai") or {}).get("date") == today:
+            continue
+        try:
+            resp = client.beta.messages.create(
+                model=AI_MODEL, max_tokens=4000,
+                betas=["server-side-fallback-2026-07-01"], fallbacks="default",
+                output_config={"effort": "low", "format": {"type": "json_schema", "schema": AI_SCHEMA}},
+                system=AI_SYSTEM,
+                messages=[{"role": "user", "content": _ai_input(d)}],
+            )
+        except anthropic.RateLimitError:
+            print(f"  {s} AI 摘要:超過速率限制,略過", flush=True)
+            continue
+        except anthropic.APIStatusError as e:
+            print(f"  {s} AI 摘要失敗({e.status_code}):{str(e.message)[:120]}", flush=True)
+            continue
+        except anthropic.APIConnectionError as e:
+            print(f"  {s} AI 摘要連線失敗:{e}", flush=True)
+            continue
+        if resp.stop_reason in ("refusal", "max_tokens"):
+            print(f"  {s} AI 摘要未完成({resp.stop_reason})", flush=True)
+            continue
+        text = next((b.text for b in resp.content if b.type == "text"), "")
+        try:
+            out = json.loads(text)
+        except json.JSONDecodeError:
+            print(f"  {s} AI 摘要格式錯誤", flush=True)
+            continue
+        d["ai"] = out | {"date": today, "model": resp.model}
+        f.write_text(json.dumps(d, ensure_ascii=False, separators=(",", ":"), default=str), encoding="utf-8")
+        done += 1
+        print(f"  {s} AI 摘要完成:{out['headline']}(輸入 {resp.usage.input_tokens}、輸出 {resp.usage.output_tokens} tokens)", flush=True)
+    print(f"[stock] AI 摘要 {done} 檔", flush=True)
 
 
 def summary_row(d):
@@ -762,6 +1047,7 @@ def main():
     ap.add_argument("--market", default="all", choices=("all", "us", "tw"))
     ap.add_argument("--shard", default="", help="i/N:抓 universe.json 的第 i 份")
     ap.add_argument("--merge", action="store_true", help="整理 data/ 成 index.json(同業重算)")
+    ap.add_argument("--ai", action="store_true", help="自選清單用 Claude 寫新聞與營運摘要(需要 ANTHROPIC_API_KEY)")
     ap.add_argument("--full-peers", action="store_true", help="同業逐檔查 Yahoo(舊作法,慢)")
     a = ap.parse_args()
     if a.mirror:
@@ -771,6 +1057,8 @@ def main():
     dumps = {s for s, _ in parse_items(a.dump)}
     if a.plan:
         return plan(a.plan, a.market)
+    if a.ai:
+        return ai_summaries([resolve(x) or x for x, _ in parse_items(a.only)] if a.only else None)
     if a.merge:
         merge(rows)
         if dumps:
