@@ -18,6 +18,7 @@
 輸出 data.json(只存原始數字,指標在網頁上計算)
 """
 import argparse
+import os
 import csv
 import datetime as dt
 import io
@@ -192,16 +193,25 @@ def main():
             print(f"[gann] 接續上一版 {len(old)} 天(到 {max(old)})", flush=True)
         except Exception as e:  # noqa: BLE001
             print(f"[gann] 讀不到上一版({e}),從頭抓", flush=True)
+    if old and max(old) >= today.isoformat():
+        print(f"[gann] 今天 {today} 的資料已經有了,不用再抓", flush=True)
+        return changed(False)
     start = (dt.date.fromisoformat(max(old)) - dt.timedelta(days=10)) if old else keep_from
 
     inst, lg = {}, {}
     first = True
-    for s, e in months(start, today):
-        print(f"[gann] 期交所 {s} ~ {e}", flush=True)
-        inst.update(institutional(s, e, debug=first))
-        lg.update(large(s, e, debug=first))
-        first = False
-        time.sleep(1.5)
+    try:
+        for s, e in months(start, today):
+            print(f"[gann] 期交所 {s} ~ {e}", flush=True)
+            inst.update(institutional(s, e, debug=first))
+            lg.update(large(s, e, debug=first))
+            first = False
+            time.sleep(1.5)
+    except Exception as e:  # noqa: BLE001
+        if not old:
+            raise
+        print(f"::warning::期交所這次抓不到({str(e)[:120]}),網站保留上一版,等下一次排程", flush=True)
+        return changed(False)
     idx = twii(start - dt.timedelta(days=5))
 
     rows = dict(old)
@@ -217,12 +227,23 @@ def main():
     rows = [rows[k] for k in sorted(rows) if k >= keep_from.isoformat()]
     if not rows:
         sys.exit("[gann] 沒有任何資料")
+    if old and rows[-1]["d"] <= max(old):
+        print(f"[gann] 期交所還沒公布 {rows[-1]['d']} 之後的資料,等下一次排程", flush=True)
+        return changed(False)
     OUT.write_text(json.dumps({"updated": dt.datetime.now(TW).strftime("%Y-%m-%d %H:%M"), "rows": rows},
                               ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     last = rows[-1]
     big = last["b5"] - last["s5"] - last["it"]
     print(f"[gann] 完成 {len(rows)} 天,最新 {last['d']}:外資 {last['fi']:.0f} 投信 {last['it']:.0f} "
           f"五大特法淨 {last['b5'] - last['s5']:.0f} → 大外資 {big:.0f} 小外資 {last['fi'] - big:.0f}", flush=True)
+    changed(True)
+
+
+def changed(v):
+    """告訴 workflow 這次有沒有新資料(沒有就不存、不發布)。"""
+    if os.environ.get("GITHUB_OUTPUT"):
+        with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+            f.write(f"changed={'true' if v else 'false'}\n")
 
 
 if __name__ == "__main__":
