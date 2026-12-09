@@ -73,12 +73,6 @@ jobs:
         run: |
           if [ -n "$ADD" ]; then python fetch_stock.py --add "$ADD" --prev "$SITE/stock/" --dump "$DUMP"
           else python fetch_stock.py --only "$ONLY" --prev "$SITE/stock/" --dump "$DUMP"; fi
-      - name: 自選清單 AI 摘要(有設定 ANTHROPIC_API_KEY 才會執行)
-        working-directory: stock
-        env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          STOCK_AI_MODEL: ${{ vars.STOCK_AI_MODEL }}
-        run: python fetch_stock.py --ai || echo "::warning::AI 摘要未完成"
       - name: 寫回標的清單
         if: inputs.add != ''
         run: |
@@ -193,12 +187,6 @@ jobs:
           ls data | wc -l
           python fetch_stock.py --merge --dump "$DUMP"
           du -sh data
-      - name: 自選清單 AI 摘要(有設定 ANTHROPIC_API_KEY 才會執行)
-        working-directory: stock
-        env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          STOCK_AI_MODEL: ${{ vars.STOCK_AI_MODEL }}
-        run: python fetch_stock.py --ai || echo "::warning::AI 摘要未完成"
       - name: 保存資料
         uses: actions/cache/save@v4
         with:

@@ -643,113 +643,6 @@ def fetch_one(sym, name):
     }
 
 
-# ---------- 自選清單:用 Claude 讀新聞與營運數據,寫成報告用的重點摘要
-AI_MODEL = os.environ.get("STOCK_AI_MODEL") or "claude-opus-5-5"
-AI_SYSTEM = """你是台灣的股票研究員,替投資人撰寫個股評論的「近期新聞重點」與「營運消息」。
-寫作規範:
-- 繁體中文、書面語、研究評論口吻;主詞用「我們」,稱讀者為「投資人」。
-- 內文不寫任何券商、投顧或研究機構名稱,改用「市場共識」「分析師」「外資」等中性主詞;公司本身與客戶、競爭者可以提名。
-- 不用「看」「盯」表示觀察(改用「關注」「觀察」),不用「得」字、「很」、「不是…而是」、「必然」「勢必」。
-- 區分「事件衝擊信心」與「實際衝擊基本面」;沒有證據的推論不寫。
-- 只根據提供的新聞與數據撰寫,不補充外部資訊;數字照原資料,不自行推算未提供的數字。
-- 預估與判讀結尾加註「(非預測或保證)」。"""
-
-AI_SCHEMA = {
-    "type": "object", "additionalProperties": False,
-    "required": ["headline", "tone", "events", "news", "ops", "view"],
-    "properties": {
-        "headline": {"type": "string", "description": "報告標題的論點,18–30 字,含一個數字"},
-        "tone": {"type": "string", "enum": ["偏多", "中性", "偏空"]},
-        "events": {"type": "array", "description": "近期最重要的 2–3 件事", "items": {
-            "type": "object", "additionalProperties": False, "required": ["h", "p", "tone"],
-            "properties": {"h": {"type": "string", "description": "事件標題,12–22 字"},
-                           "p": {"type": "string", "description": "事件與影響,40–70 字"},
-                           "tone": {"type": "string", "enum": ["利多", "中性", "利空"]}}}},
-        "news": {"type": "string", "description": "近期新聞重點段落,70–95 字,最後一句為判斷"},
-        "ops": {"type": "string", "description": "營運消息與目標價段落(月營收、財報、評等與預估修正、分析師目標價),70–95 字,最後一句為判斷"},
-        "view": {"type": "string", "description": "一句話結論,30–50 字,結尾(非預測或保證)"},
-    },
-}
-
-
-def _ai_input(d):
-    q, t, est = d.get("quote") or {}, d.get("targets") or {}, d.get("est") or {}
-    lines = [f"公司:{d['name']}({d['code']},{d['mkt']}),{(d.get('profile') or {}).get('industry') or ''}",
-             f"資料時間:{d.get('updated')};收盤價 {q.get('price')} {d.get('ccy')};52 週高低 {q.get('hi52')} / {q.get('lo52')}",
-             f"前瞻本益比 {q.get('fpe')};近四季 EPS {q.get('teps')};預估 EPS(下一年度){q.get('feps')}",
-             f"分析師目標價:均值 {t.get('mean')}、中位數 {t.get('median')}、區間 {t.get('low')}–{t.get('high')}、{t.get('n')} 位;評等 {json.dumps(d.get('rec') or {}, ensure_ascii=False)}"]
-    for p in est.get("epsTrend") or []:
-        lines.append(f"EPS 預估修正({p['period']}):最新 {p.get('now')}、7 天前 {p.get('d7')}、30 天前 {p.get('d30')}、90 天前 {p.get('d90')}")
-    for p in est.get("rev") or []:
-        lines.append(f"營收預估({p['period']}):{p.get('avg')},成長 {p.get('growth')}")
-    qs = (d.get("quarterly") or [])[-4:]
-    for x in qs:
-        gm = x["gp"] / x["rev"] if x.get("gp") and x.get("rev") else None
-        lines.append(f"季報 {x['end']}:營收 {x.get('rev')}、毛利率 {round(gm * 100, 1) if gm else None}%、淨利 {x.get('ni')}")
-    ops = d.get("ops") or {}
-    if ops.get("monthly"):
-        lines.append("官方月營收(千元):" + json.dumps(ops["monthly"], ensure_ascii=False))
-    if ops.get("ratings"):
-        r = {k: v for k, v in ops["ratings"].items() if k != "items"}
-        lines.append("近 45 日評等與目標價變化:" + json.dumps(r, ensure_ascii=False))
-    if ops.get("surprise"):
-        lines.append("近幾季 EPS 實際 vs 預估:" + json.dumps(ops["surprise"], ensure_ascii=False))
-    lines.append("\n近期新聞(新到舊):")
-    for n in (d.get("news") or [])[:15]:
-        lines.append(f"- [{(n.get('ts') or '')[:10]}|{n.get('pub')}] {n.get('t')}|{n.get('tz') or ''}|{n.get('sum') or ''}")
-    return "\n".join(lines)
-
-
-def ai_summaries(only=None):
-    """自選清單裡今天更新過、還沒有今天摘要的個股,請 Claude 寫摘要存進 d['ai']。"""
-    if not os.environ.get("ANTHROPIC_API_KEY"):
-        print("[stock] 沒有設定 ANTHROPIC_API_KEY,略過 AI 摘要", flush=True)
-        return
-    import anthropic
-    client = anthropic.Anthropic()
-    today = dt.datetime.now(TW).strftime("%Y-%m-%d")
-    watch = [s for s, _ in read_list()] if not only else only
-    done = 0
-    for s in watch:
-        f = OUT / file_name(s)
-        if not f.exists():
-            continue
-        d = json.loads(f.read_text(encoding="utf-8"))
-        if not str(d.get("updated", "")).startswith(today) or (d.get("ai") or {}).get("date") == today:
-            continue
-        try:
-            resp = client.beta.messages.create(
-                model=AI_MODEL, max_tokens=4000,
-                betas=["server-side-fallback-2026-07-01"], fallbacks="default",
-                output_config={"effort": "low", "format": {"type": "json_schema", "schema": AI_SCHEMA}},
-                system=AI_SYSTEM,
-                messages=[{"role": "user", "content": _ai_input(d)}],
-            )
-        except anthropic.RateLimitError:
-            print(f"  {s} AI 摘要:超過速率限制,略過", flush=True)
-            continue
-        except anthropic.APIStatusError as e:
-            print(f"  {s} AI 摘要失敗({e.status_code}):{str(e.message)[:120]}", flush=True)
-            continue
-        except anthropic.APIConnectionError as e:
-            print(f"  {s} AI 摘要連線失敗:{e}", flush=True)
-            continue
-        if resp.stop_reason in ("refusal", "max_tokens"):
-            print(f"  {s} AI 摘要未完成({resp.stop_reason})", flush=True)
-            continue
-        text = next((b.text for b in resp.content if b.type == "text"), "")
-        try:
-            out = json.loads(text)
-        except json.JSONDecodeError:
-            print(f"  {s} AI 摘要格式錯誤", flush=True)
-            continue
-        d["ai"] = out | {"date": today, "model": resp.model}
-        f.write_text(json.dumps(d, ensure_ascii=False, separators=(",", ":"), default=str), encoding="utf-8")
-        done += 1
-        print(f"  {s} AI 摘要完成:{out['headline']}(輸入 {resp.usage.input_tokens}、輸出 {resp.usage.output_tokens} tokens)", flush=True)
-    print(f"[stock] AI 摘要 {done} 檔", flush=True)
-
-
 def summary_row(d):
     q, px = d["quote"], d["ohlcv"]
     last, prev = px[-1][4], px[-2][4] if len(px) > 1 else None
@@ -1047,7 +940,6 @@ def main():
     ap.add_argument("--market", default="all", choices=("all", "us", "tw"))
     ap.add_argument("--shard", default="", help="i/N:抓 universe.json 的第 i 份")
     ap.add_argument("--merge", action="store_true", help="整理 data/ 成 index.json(同業重算)")
-    ap.add_argument("--ai", action="store_true", help="自選清單用 Claude 寫新聞與營運摘要(需要 ANTHROPIC_API_KEY)")
     ap.add_argument("--full-peers", action="store_true", help="同業逐檔查 Yahoo(舊作法,慢)")
     a = ap.parse_args()
     if a.mirror:
@@ -1057,8 +949,6 @@ def main():
     dumps = {s for s, _ in parse_items(a.dump)}
     if a.plan:
         return plan(a.plan, a.market)
-    if a.ai:
-        return ai_summaries([resolve(x) or x for x, _ in parse_items(a.only)] if a.only else None)
     if a.merge:
         merge(rows)
         if dumps:
