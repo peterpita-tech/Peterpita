@@ -806,6 +806,7 @@ def plan(n, market):
 WORKERS = 4          # 每台機器同時抓幾檔
 ONE_TIMEOUT = 180    # 單檔超過幾秒就放棄(Yahoo 偶爾整個請求卡住)
 STREAK_STOP = 12     # 連續幾檔失敗或逾時就停止整份
+TRIPPED = False      # 這台機器是否因連續失敗而停止(多半被 Yahoo 擋了)
 
 
 def _one(s, names, dumps):
@@ -825,6 +826,7 @@ def _one(s, names, dumps):
 
 
 def run_list(todo, names, dumps=()):
+    global TRIPPED
     from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
     ok, fail, hung = [], [], 0
     t0 = time.time()
@@ -833,6 +835,7 @@ def run_list(todo, names, dumps=()):
     while queue or live:
         if streak >= STREAK_STOP and queue:   # 連續失敗:這台機器多半被 Yahoo 擋了,剩下的保留上一版
             print(f"[stock] 連續 {streak} 檔失敗,停止這份、其餘 {len(queue)} 檔保留上一版", flush=True)
+            TRIPPED = True
             fail += queue
             queue = []
         while queue and len(live) < WORKERS:
@@ -929,7 +932,7 @@ def merge(keep_watch):
 
 
 def main():
-    global LITE, WORKERS
+    global LITE, WORKERS, STREAK_STOP
     ap = argparse.ArgumentParser()
     ap.add_argument("--add", default="")
     ap.add_argument("--only", default="")
@@ -960,10 +963,12 @@ def main():
         mine = [x for k, x in enumerate(uni) if k % n == i]
         names = {x["s"]: x["n"] for x in mine} | {s: nm for s, nm in rows if nm}
         ok, fail = run_list([x["s"] for x in mine], names, dumps)
-        if fail:   # 被限流的多半是一時的:等一下、放慢再補抓一次
+        if fail and TRIPPED:   # 整台被擋:補抓也會逐檔逾時,直接結束,這些保留上一版
+            print(f"[stock] 這台機器被擋,不補抓,{len(fail)} 檔保留上一版", flush=True)
+        elif fail:   # 零星限流多半是一時的:等一下、放慢再補抓一次
             print(f"[stock] {len(fail)} 檔失敗,90 秒後以 2 檔並行補抓", flush=True)
             time.sleep(90)
-            WORKERS = 2
+            WORKERS, STREAK_STOP = 2, 6
             ok2, fail = run_list(fail, names, dumps)
             ok += ok2
         print(f"[stock] 第 {i}/{n} 份完成 {len(ok)}/{len(mine)}", flush=True)
