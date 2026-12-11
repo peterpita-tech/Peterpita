@@ -493,21 +493,42 @@ def turn_news_one(q, day0, zh, names, up=True):
     return pick
 
 
-def prev_turns(sym):
-    """上一版的轉折新聞:本機有檔案就讀,否則從網站讀(分片機器沒有上一版資料)。"""
-    f = OUT / file_name(sym)
+_PREV = {}
+
+
+def prev_doc(sym):
+    """上一版的資料檔:本機有檔案就讀,否則從網站讀(分片機器沒有上一版資料)。"""
+    if sym in _PREV:
+        return _PREV[sym]
+    f, doc = OUT / file_name(sym), {}
     try:
         if f.exists():
-            return json.loads(f.read_text(encoding="utf-8")).get("turns") or []
-        site = os.environ.get("SITE")
-        if site:
+            doc = json.loads(f.read_text(encoding="utf-8"))
+        elif os.environ.get("SITE"):
             import requests
-            r = requests.get(f"{site.rstrip('/')}/stock/data/{file_name(sym)}", timeout=15)
+            r = requests.get(f"{os.environ['SITE'].rstrip('/')}/stock/data/{file_name(sym)}", timeout=15)
             if r.ok:
-                return r.json().get("turns") or []
+                doc = r.json()
     except Exception:  # noqa: BLE001
         pass
-    return []
+    _PREV[sym] = doc
+    return doc
+
+
+def prev_turns(sym):
+    return prev_doc(sym).get("turns") or []
+
+
+def news_names(sym, info, name):
+    """搜尋新聞用的公司名稱:台股用中文名,美股去掉 Inc. 等字尾。回傳 (名稱, 標題比對用名稱, 是否中文)。"""
+    zh = sym.endswith((".TW", ".TWO"))
+    if zh:
+        nm = re.sub(r"[-*]?(KY|DR)$", "", (name or info.get("shortName") or code_of(sym)).strip())
+        return nm, [nm, code_of(sym)], True
+    nm = re.sub(r"[,.]?\s+(Inc\.?|Incorporated|Corporation|Corp\.?|Holdings?|Ltd\.?|Limited|Co\.?|plc|N\.V\.|S\.A\.|Group|Company)$", "",
+                (info.get("shortName") or info.get("longName") or sym).strip(), flags=re.I)
+    nm = re.sub(r"[,.]?\s+(Inc\.?|Corporation|Corp\.?|Holdings?|Class [A-C])$", "", nm, flags=re.I).strip()
+    return nm, [nm, sym.split(".")[0]], False
 
 
 def turns(sym, px, info, name):
@@ -515,15 +536,8 @@ def turns(sym, px, info, name):
     if not legs:
         return []
     old = {t["a"]: t for t in prev_turns(sym) if t.get("news") is not None}
-    zh = sym.endswith((".TW", ".TWO"))
-    if zh:
-        nm = re.sub(r"[-*]?(KY|DR)$", "", (name or info.get("shortName") or code_of(sym)).strip())
-        q, names = nm, [nm, code_of(sym)]
-    else:
-        nm = re.sub(r"[,.]?\s+(Inc\.?|Incorporated|Corporation|Corp\.?|Holdings?|Ltd\.?|Limited|Co\.?|plc|N\.V\.|S\.A\.|Group|Company)$", "",
-                    (info.get("shortName") or info.get("longName") or sym).strip(), flags=re.I)
-        nm = re.sub(r"[,.]?\s+(Inc\.?|Corporation|Corp\.?|Holdings?|Class [A-C])$", "", nm, flags=re.I).strip()
-        q, names = f'"{nm}" stock', [nm, sym.split(".")[0]]
+    nm, names, zh = news_names(sym, info, name)
+    q = nm if zh else f'"{nm}" stock'
     out = []
     for a, va, b, vb in legs:
         t = {"a": a, "va": va, "b": b, "vb": vb, "news": None}
@@ -541,6 +555,91 @@ def turns(sym, px, info, name):
                     print(f"  {sym} 轉折新聞失敗:{str(e)[:80]}", flush=True)
         out.append(t)
     return out
+
+
+# ---------- 法說會管理層展望:最近一季財報公布後的新聞標題(財測、指引、展望)
+GUIDE_MAX = int(os.environ.get("GUIDE_NEWS_MAX", "150"))   # 每次執行最多新搜幾檔
+_GUIDE_USED = [0]
+GUIDE_EN = re.compile(r"guidance|outlook|forecast|expects?|sees|projects?|guides?|predicts?", re.I)
+GUIDE_ZH = re.compile(r"展望|財測|指引|上看|預估|預期|上修|下修|看旺|看淡|看增|看減|季增|季減|年增|年減|毛利率")
+BROKER_RE = re.compile(r"花旗|摩根士丹利|大摩|小摩|摩根大通|高盛|美銀|瑞銀|麥格理|野村|里昂|匯豐|巴克萊|富國|傑富瑞|伯恩斯坦|瑞穗|"
+                       r"元大|凱基|富邦|國泰|永豐|群益|統一|兆豐|第一金|華南永昌|台新|玉山|中信|康和|元富|"
+                       r"Citi|Morgan Stanley|JPMorgan|J\.P\. Morgan|Goldman|BofA|Bank of America|UBS|Jefferies|Bernstein|Barclays|Mizuho|Wedbush")
+GUIDE_BAD = re.compile(r"分析師|目標價|買點|能買|股民|網友|名師|存股|教你|ETF|[？?]|price target|analyst|should you|buy now|options|"
+                       r"motley|prediction|millionaire|vs\.|chart|preview|ahead of|what to expect|^why |stock market today|圖表|技術面|法說前|登場|明開|前瞻|為什麼|為何", re.I)
+
+
+def guide_news(sym, info, name, quarter):
+    """最近一季(quarter 為季底日)財報公布後 7~60 天內,標題有公司名、展望字眼與數字的新聞,挑兩則。"""
+    import email.utils
+    import requests
+    import xml.etree.ElementTree as ET
+    nm, names, zh = news_names(sym, info, name)
+    q0 = dt.date.fromisoformat(quarter[:10])
+    a, b = q0 + dt.timedelta(days=7), min(dt.date.today() + dt.timedelta(days=1), q0 + dt.timedelta(days=60))
+    q = f"{nm} 法說" if zh else f'"{nm}" (guidance OR outlook OR forecast)'
+    p = {"q": f"{q} after:{a} before:{b}", "hl": "zh-TW" if zh else "en-US", "gl": "TW" if zh else "US", "ceid": "TW:zh-Hant" if zh else "US:en"}
+    r = requests.get("https://news.google.com/rss/search", params=p, headers=UA, timeout=20)
+    if not r.ok:
+        raise RuntimeError(f"Google 新聞 {r.status_code}")
+    cand = []
+    for it in list(ET.fromstring(r.content).iter("item"))[:40]:
+        t, src = (it.findtext("title") or "").strip(), (it.findtext("source") or "").strip()
+        if src and t.endswith(" - " + src):
+            t = t[: -len(src) - 3]
+        try:
+            ts = email.utils.parsedate_to_datetime(it.findtext("pubDate")).date()
+        except Exception:  # noqa: BLE001
+            continue
+        low = t.lower()
+        if not any(n and n.lower() in low for n in names) or GUIDE_BAD.search(t) or BROKER_RE.search(t):
+            continue
+        g = len((GUIDE_ZH if zh else GUIDE_EN).findall(t)[:2])
+        t2 = re.sub(r"(plunge|soar|surge|tumble|sink|slump|fall|drop|rise|jump|gain|climb|slide|rall(y|ies)|down|up)[sd]?\s+(more than |over |nearly |about )?\d[\d.]*\s*%|"
+                    r"(股價)?(暴跌|大跌|重挫|下跌|上漲|大漲|飆漲?|跌|漲)\s*(逾|超過|近)?\s*\d[\d.]*\s*[%％]", "", t, flags=re.I)   # 股價漲跌幅不算財測數字
+        nums = len(re.findall(r"\d[\d,.]*\s*(%|％|億|兆|萬|元|美元|billion|million|bn|B\b)", t2, re.I)[:3])
+        if not g:
+            continue
+        sc = 3 * g + 2 * nums + 2 * bool(GOOD_SRC.search(src)) + bool(re.search(r"法說|財報|earnings|Q[1-4]|quarter", t, re.I))
+        sc -= 3 * (";" in t) + 2 * bool(re.search(r"plunge|nosedive|soar|surge|tumble|sink|slump|rall(y|ies)|shares (fall|drop|rise|jump)|stock (falls|drops|rises|jumps)|股價|大跌|大漲|重挫|飆", t, re.I))
+        cand.append((sc, ts, {"t": t, "pub": src, "url": it.findtext("link"), "ts": ts.isoformat()}))
+    if not cand:
+        return []
+    d0 = min(c[1] for c in cand if c[0] >= 5) if any(c[0] >= 5 for c in cand) else min(c[1] for c in cand)
+    cand = [c for c in cand if (c[1] - d0).days <= 7]   # 只取法說後一週內的報導
+    cand.sort(key=lambda x: -x[0])
+    pick = []
+    for sc, ts, x in cand:
+        if any(x["t"][:12] == y["t"][:12] for y in pick):
+            continue
+        pick.append(x)
+        if len(pick) >= 2:
+            break
+    if not zh and pick:
+        for x, z in zip(pick, translate([x["t"] for x in pick])):
+            x["tz"] = z
+    return pick
+
+
+def guide(sym, info, name, surprise):
+    """回傳 {"q": 季底日, "news": [...]};同一季沿用上一版的結果。"""
+    qs = [x.get("q") for x in surprise or [] if x.get("act") is not None and x.get("q")]
+    if not qs:
+        return None
+    q = max(qs)[:10]
+    old = prev_doc(sym).get("guide") or {}
+    if old.get("q") == q and old.get("news") is not None:
+        return old
+    with _TURN_LOCK:
+        ok = _GUIDE_USED[0] < GUIDE_MAX
+        _GUIDE_USED[0] += ok
+    if not ok:
+        return old or None
+    try:
+        return {"q": q, "news": guide_news(sym, info, name, q)}
+    except Exception as e:  # noqa: BLE001
+        print(f"  {sym} 法說展望失敗:{str(e)[:80]}", flush=True)
+        return old or None
 
 
 # ---------- 營運消息:官方月營收(台股)、評等變化與財報驚喜(Yahoo)
@@ -856,7 +955,7 @@ def fetch_one(sym, name):
         "targets": {k: num(pt.get(k)) for k in ("current", "mean", "median", "high", "low")} | {"n": num(info.get("numberOfAnalystOpinions"))},
         "rec": rec, "recKey": info.get("recommendationKey"),
         "industry": industry(info, sym), "news": nws, "events": events, "ops": ops, "ohlcv": px, "group": infer_group(sym, info),
-        "tv": tv_pack(sym, ccy), "turns": turns(sym, px, info, name),
+        "tv": tv_pack(sym, ccy), "turns": turns(sym, px, info, name), "guide": guide(sym, info, name, ops.get("surprise")),
     }
 
 

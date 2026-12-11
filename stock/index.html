@@ -1318,56 +1318,76 @@ function reportData(){
     else Bv = `股價淨值比 ${fx(V.cur,2)} 倍`;
   }
   const title = `${d.name}：${[A, Bv].filter(Boolean).join("，") || D.title}`;
-  // 一、看多觀點 二、看空觀點
-  const N = D.news2 || newsAnalyze(), r0 = d.estRev["0y"], pros = [], cons = [];
-  if(r0 && r0.growth>0.05) pros.push(`${f1 ? f1.lab + " " : ""}營收年增 ${pc(r0.growth,0)}`);
-  if(f1 && f1.turn) pros.push("EPS 轉盈"); else if(f1 && f1.g>0.15) pros.push(`EPS 年增 ${pc(f1.g,0)}`);
-  if(rev!=null && rev>0.02) pros.push("EPS 預估上修");
-  if(c.buy!=null && c.buy>=0.6) pros.push("分析師多數給予買進");
-  if(mY!=null && P>=mY) pros.push("股價站上年線");
-  if(rev!=null && rev<-0.02) cons.push("EPS 預估下修");
-  if((Rt.ptDown||0) >= 3 && Rt.ptDown > (Rt.ptUp||0)) cons.push("目標價接連下修");
-  if(pos==="高於") cons.push("評價偏高");
-  if(d.ttm && d.ttm.fcf!=null && d.ttm.fcf<0) cons.push("自由現金流為負");
-  if(mY!=null && P<mY) cons.push("股價跌破年線");
-  const li2 = a => a.slice(0,2).map((x,i)=>`${"①②"[i]}${cut(noBroker(x.t), 32)}`).join("；");
-  const bullN = N.bull.filter(x=>x.s!=="分析師共識"), bearN = N.bear;
-  const tgt = c.t.mean ? `分析師 ${d.targets.n || c.tot} 位、買進比重 ${pc(c.buy,0)}，平均目標價 ${px(c.t.mean)}（${sp(c.t.mean/d.price-1)}）` : "";
-  const sBull = {h: `看多觀點：${pros.slice(0,2).join("、") || "利多訊號有限"}`,
-    p: (bullN.length ? li2(bullN) : [r0 && r0.growth>0 ? `${f1 ? f1.lab + " " : ""}營收預估年增 ${pc(r0.growth,0)}` : "", f1 && f1.eps!=null ? `${f1.lab} EPS 預估 ${fx(f1.eps,2)} ${u}${f1.turn ? "，由虧轉盈" : f1.g!=null ? `，年增 ${pc(f1.g,0)}` : ""}` : ""].filter(Boolean).join("；") || "近期新聞沒有明顯利多") + "；",
-    b: c.t.mean && c.t.mean > P ? `${tgt}。` : `${act ? act.lab + " 至 " : ""}${EY[EY.length-1].lab} EPS 年複合成長 ${(()=>{ const a0 = EY.find(x=>x.kind!=="實際" && x.eps>0), z = EY[EY.length-1]; return a0 && z.eps>0 && z!==a0 ? pc(Math.pow(z.eps/a0.eps, 1/(z.y-a0.y))-1, 0) : "-"; })()}。`};
-  const U = x => `${x} ${u}`, U0 = U;
-  const maT = mY!=null && P<mY ? `股價低於年線 ${lv(mY)} ${u}（${sp(P/mY-1)}）` : "";
-  const bearF = [maT, d.quote?.beta>1.5 ? `Beta ${fx(d.quote.beta,2)}，對大盤漲跌較敏感` : "", pos==="高於" ? "前瞻本益比高於族群區間" : "", d.ttm && d.ttm.fcf<0 ? "近四季自由現金流為負" : ""].filter(Boolean);
-  const bearP = (bearN.length ? li2(bearN) : bearF.length ? bearF.slice(0,2).join("；") : "近期新聞沒有明顯利空") + "；", revIn = /預估.{0,12}下修/.test(bearP);
-  const sBear = {h: `看空觀點：${cons.slice(0,2).join("、") || "利空訊號有限"}`,
-    p: bearP,
-    b: revIn ? [Rt.ptDown ? `近 ${Rt.days} 日 ${Rt.ptDown} 家下修目標價` : "", maT, pos==="高於" ? `前瞻本益比高於族群區間上緣 ${G.hi} 倍` : ""].filter(Boolean).slice(0,2).join("，") + "。" :
-       rev!=null && rev<-0.02 ? `${f2 ? f2.lab + " " : ""}EPS 預估 90 天下修 ${pc(-rev,0)}${Rt.ptDown ? `，近 ${Rt.days} 日 ${Rt.ptDown} 家下修目標價` : ""}。` :
-       pos==="高於" && !bearP.includes("族群區間") ? `前瞻本益比 ${fx(v.cur,1)} 倍高於族群區間上緣 ${G.hi} 倍。` : Rt.ptDown ? `近 ${Rt.days} 日目標價下修 ${Rt.ptDown} 家。` :
-       dn ? `若跌破 ${U0(lv(dn.lo))}支撐，修正幅度恐擴大。` : ""};
-  // 三、營運消息(同原本)
-  const O = opsInfo(d);
-  const oIt = O.items.filter(x=>!/預估 90 天|日評等調/.test(x)), used = new Set([...bullN, ...bearN].slice(0,4).map(x=>x.t));
-  const ev = events(d).filter(e=>!used.has(e.t) && !String(e.t).match(BROKER)).sort((a,b)=>String(b.ts||"").localeCompare(String(a.ts||"")))[0];
-  const exS = String(NR.ex || "").split("；").filter(x=>x && !/預估/.test(x)).join("；");
-  const sOps = {h: `營運消息：${O.tail || NR.exTail || NR.opTail || "留意預估修正方向"}`,
-    p: cut(oIt.length ? oIt.slice(0,2).join("；") : (exS || NR.op || "沒有財報資料"), 70) + "；",
-    b: ev ? `近期消息：${cut(noBroker(ev.t), 46)}${ev.ts ? `（${+String(ev.ts).slice(5,7)}/${+String(ev.ts).slice(8,10)}）` : ""}。` : tgt && !(c.t.mean > P) ? tgt + "。" : cut(exS || NR.op || "", 60) + (exS || NR.op ? "。" : "")};
-  // 四、操作建議:價位取自成交密集區
-
+  // 一、看多觀點 二、看空觀點:營運趨勢、預估修正、籌碼(法人、放空)、技術面(均線、RSI、量能)與新聞
+  const N = D.news2 || newsAnalyze(), ER = d.estRev || {}, r0 = ER["0y"], rq = (d.est.rev||[]).find(x=>x.period==="0q"), r1 = ER["+1y"], Q = d.quote || {};
+  const U = x => `${x} ${u}`, U0 = U, cl = d.ohlcv.map(r=>r[4]), m20 = d.ma20[n];
+  const rsi = (()=>{ if(cl.length<16) return null; let g = 0, l = 0; for(let i=cl.length-14;i<cl.length;i++){ const x = cl[i]-cl[i-1]; if(x>0) g += x; else l -= x; } return l ? 100 - 100/(1 + g/l) : 100; })();
+  const vr = (()=>{ const v = d.ohlcv.map(r=>r[5]), a = v.slice(-5).reduce((s,x)=>s+x,0)/5, b = v.slice(-20).reduce((s,x)=>s+x,0)/20; return b ? a/b : null; })();
+  const gmQ = d.quarterly.slice(-5).map(q=>q.gp!=null && q.rev ? q.gp/q.rev : null).filter(x=>x!=null);
+  let gUp = 0, gDn = 0; for(let i=gmQ.length-1;i>0;i--){ if(gmQ[i]>gmQ[i-1]+0.002 && !gDn) gUp++; else if(gmQ[i]<gmQ[i-1]-0.002 && !gUp) gDn++; else break; }
+  const gm1 = gmQ[gmQ.length-1], gmA = gmQ[gmQ.length-1-Math.max(gUp, gDn)], NUM = "一二三四";
+  const pros = [], cons = [];   // {h:標籤, t:內文}
+  if(gUp>=2) pros.push({h: `毛利率連${NUM[gUp-1]}季回升`, t: `單季毛利率由 ${pc(gmA,1)} 升至 ${pc(gm1,1)}，連續 ${gUp} 季改善`});
+  if(gDn>=2) cons.push({h: `毛利率連${NUM[gDn-1]}季下滑`, t: `單季毛利率由 ${pc(gmA,1)} 降至 ${pc(gm1,1)}，連續 ${gDn} 季走低`});
+  if(rq && rq.growth!=null) (rq.growth>0.03 ? pros : rq.growth<-0.03 ? cons : []).push({h: rq.growth>0 ? "營收預估年增" : "營收預估年減", t: `本季營收預估${rq.growth>0 ? "年增" : "年減"} ${pc(Math.abs(rq.growth),0)}${r0 && r0.growth!=null ? `，${f1 ? f1.lab + " " : ""}全年${r0.growth>=0 ? "年增" : "年減"} ${pc(Math.abs(r0.growth),0)}` : ""}`});
+  if(f1 && (f1.turn || f1.g>0.15)) pros.push({h: f1.turn ? "EPS 轉盈" : `EPS 年增 ${pc(f1.g,0)}`, t: `${f1.lab} EPS 預估 ${fx(f1.eps,2)} ${u}${f1.turn ? "，由虧轉盈" : `，年增 ${pc(f1.g,0)}`}`});
+  if(rev!=null && rev>0.02) pros.push({h: "EPS 預估上修", t: `${f2 ? f2.lab + " " : ""}EPS 預估 90 天上修 ${pc(rev,0)}`});
+  if(rev!=null && rev<-0.02) cons.push({h: "EPS 預估下修", t: `${f2 ? f2.lab + " " : ""}EPS 預估 90 天下修 ${pc(-rev,1)}${(Rt.ptDown||0)>=3 ? `，近 ${Rt.days} 日 ${Rt.ptDown} 家下修目標價` : ""}`});
+  else if((Rt.ptDown||0)>=3 && Rt.ptDown>(Rt.ptUp||0)) cons.push({h: "目標價接連下修", t: `近 ${Rt.days} 日 ${Rt.ptDown} 家下修目標價`});
+  if((Rt.ptUp||0)>=3 && Rt.ptUp>(Rt.ptDown||0)) pros.push({h: "目標價接連上修", t: `近 ${Rt.days} 日 ${Rt.ptUp} 家上修目標價`});
+  // 籌碼:美股法人持股與放空(台股沒有放空資料時略過)
+  const chipB = Q.short!=null && Q.short<0.05 ? `${Q.inst!=null ? `法人持股 ${pc(Q.inst,0)}，` : ""}放空比率 ${pc(Q.short,1)}${Q.shortRatio!=null ? `、回補天數 ${fx(Q.shortRatio,1)} 天` : ""}，空方籌碼有限` : "";
+  const chipS = Q.short!=null && Q.short>=0.1 ? `放空比率 ${pc(Q.short,1)}${Q.shortRatio!=null ? `、回補天數 ${fx(Q.shortRatio,1)} 天` : ""}，空方力道偏強` : "";
+  if(chipS) cons.push({h: "放空比率偏高", t: chipS});
+  // 技術面
+  const stack = m20!=null && m60!=null && mY!=null ? (m20>m60 && m60>mY ? "多頭排列" : m20<m60 && m60<mY ? "空頭排列" : "") : "";
+  const maB = [m60!=null && P<m60 ? `季線 ${lv(m60)}` : "", mY!=null && P<mY ? `年線 ${lv(mY)}` : ""].filter(Boolean), maA = [m60!=null && P>=m60 ? `季線 ${lv(m60)}` : "", mY!=null && P>=mY ? `年線 ${lv(mY)}` : ""].filter(Boolean);
+  if(maB.length) cons.push({h: stack==="空頭排列" ? "均線空頭排列" : `股價低於${maB.map(x=>x.split(" ")[0]).join("與")}`, t: `現價 ${px(P)} 低於${maB.join("、")}${vr!=null && vr<0.9 ? `，近 5 日量能為 20 日均量的 ${fx(vr,2)} 倍` : ""}`});
+  if(maA.length===2) pros.push({h: stack==="多頭排列" ? "均線多頭排列" : "股價站上季線與年線", t: `現價 ${px(P)} 站上${maA.join("、")}${vr!=null && vr>1.2 ? `，近 5 日量能為 20 日均量的 ${fx(vr,2)} 倍` : ""}`});
+  const tech = rsi==null ? "" : rsi>=70 ? `RSI ${fx(rsi,0)}，短線偏熱` : rsi<=30 ? `RSI ${fx(rsi,0)}，短線超賣` : `RSI ${fx(rsi,0)}${inZ ? `，股價在 ${zr(inZ)} 區間整理` : ""}`;
+  if(rsi!=null && rsi>=70) cons.push({h: "短線偏熱", t: tech});
+  if(pos==="高於") cons.push({h: "評價偏高", t: `前瞻本益比 ${fx(v.cur,1)} 倍，高於族群區間上緣 ${G.hi} 倍`});
+  if(d.ttm && d.ttm.fcf!=null && d.ttm.fcf<0) cons.push({h: "自由現金流為負", t: "近四季自由現金流為負"});
+  if(Q.beta>1.5) cons.push({h: "波動偏大", t: `Beta ${fx(Q.beta,2)}，對大盤漲跌較敏感`});
+  // 新聞:各取一則
+  const cutN = x => cut(noBroker(x.t), 30), bullN = N.bull.filter(x=>x.s!=="分析師共識" && /[一-鿿]/.test(x.t)), bearN = N.bear.filter(x=>/[一-鿿]/.test(x.t) && !/預估|Beta|自由現金流|本益比/.test(x.t));
+  const tgt = c.t.mean ? `分析師 ${d.targets.n || c.tot} 位、平均目標價 ${px(c.t.mean)}（${sp(c.t.mean/d.price-1)}）` : "";
+  const pack = (arr, max) => { const o = []; let L = 0; for(const t of arr){ if(!t) continue; if(L + t.length > max && o.length) break; o.push(t); L += t.length + 1; } return o.join("；"); };
+  const sBull = {h: `看多觀點：${pros.slice(0,2).map(x=>x.h).join("、") || "利多訊號有限"}`,
+    p: (pack([...pros.slice(0,2).map(x=>x.t), bullN[0] && `新聞：${cutN(bullN[0])}`], 100) || "近期沒有明顯利多") + "；",
+    b: (chipB || (c.t.mean && c.t.mean > P ? tgt : "") || (rsi!=null && rsi<=30 ? tech : "") || (maA.length ? `股價站上${maA.join("與")}` : "") || "利多訊號有限") + "。"};
+  const sBear = {h: `看空觀點：${cons.slice(0,2).map(x=>x.h).join("、") || "利空訊號有限"}`,
+    p: (pack([...cons.slice(0,2).map(x=>x.t), bearN[0] && `新聞：${cutN(bearN[0])}`], 100) || "近期沒有明顯利空") + "；",
+    b: (cons[2] ? cons[2].t : tech || (dn ? `若跌破 ${U0(lv(dn.lo))}支撐，修正幅度恐擴大` : "利空訊號有限")) + "。"};
+  // 三、營運展望:法說會管理層展望(新聞標題)、中期市場共識、長期 EPS 成長
+  const O = opsInfo(d), GN = (d.guide && d.guide.news) || [];
+  const gClean = t => noBroker(String(t)).replace(/^[【〈《\[][^】〉》\]]*[】〉》\]]\s*/, "").replace(/^[^／》|｜]{0,12}(法說|財報)[^／》|｜]{0,6}[／》|｜]\s*/, "").replace(/\s*[|｜].*$/, "").replace(/[！!]+\s*/g, "，").split(/[，；;]/).map(x=>x.trim()).filter(x=>x && !/股價|股票|下跌|上漲|暴跌|大漲|重挫|跌幅|漲幅/.test(x)).join("，").replace(/^但/, "");
+  const g0 = GN.find(x=>/[一-鿿]/.test(x.tz || x.t)), gT = g0 ? (gClean(g0.tz || g0.t) || noBroker(g0.tz || g0.t)) : "", gD = g0 ? `${+g0.ts.slice(5,7)}/${+g0.ts.slice(8,10)}` : "";
+  const gAll = GN.map(x=>x.tz || x.t).join(" ");
+  const gTone = /上修|創高|強勁|樂觀|高於|優於|增強|調高|raise|above|beat|strong/i.test(gAll) ? "管理層展望偏正向" : /下修|疲|放緩|低於|未能|保守|稀釋|下滑|減半|weak|below|cut|lower/i.test(gAll) ? "管理層財測偏保守" : "";
+  const mo = d.ops?.monthly, moT = mo && mo.yoy!=null ? `${String(mo.ym||"").split("-")[1] ? +String(mo.ym).split("-")[1] + " 月" : "最新"}營收年增 ${fx(mo.yoy,1)}%` : "";
+  const shortT = [moT, rq && rq.growth!=null ? `本季營收預估${rq.growth>=0 ? "年增" : "年減"} ${pc(Math.abs(rq.growth),0)}` : "", gm1!=null ? `最近一季毛利率 ${pc(gm1,1)}` : ""].filter(Boolean).slice(0,2).join("、");
+  const fN = EY.filter(x=>x.kind!=="實際")[1], midT = [r1 && r1.growth!=null ? `${fN ? fN.lab + " " : ""}營收預估${r1.growth>=0 ? "年增" : "年減"} ${pc(Math.abs(r1.growth),0)}` : "", fN && fN.eps!=null ? `EPS ${fx(fN.eps,2)} ${u}${fN.g!=null ? `（${fN.g>=0 ? "年增" : "年減"} ${pc(Math.abs(fN.g),0)}）` : ""}` : ""].filter(Boolean).join("、");
+  const a0 = EY.find(x=>x.kind!=="實際" && x.eps>0), zE = EY[EY.length-1], cagr = a0 && zE.eps>0 && zE!==a0 ? Math.pow(zE.eps/a0.eps, 1/(zE.y-a0.y))-1 : null;
+  const sOps = {h: `營運展望：${gTone || O.tail || "留意預估修正方向"}`,
+    p: [g0 ? `管理層展望：${cut(gT.replace(/([一-鿿])(\d)/g, "$1 $2").replace(/(\d[%％]?)([一-鿿])/g, "$1 $2"), 46)}（法說會，${gD}）` : shortT ? `短期：${shortT}` : "", midT ? `中期：${midT}` : ""].filter(Boolean).join("；") + "；",
+    b: cagr!=null ? `長期：${a0.lab} 至 ${zE.lab} EPS 年複合成長 ${pc(cagr,0)}；${g0 ? "財測為公司預估，" : ""}市場共識非預測或保證。` : g0 ? "財測為公司預估，非預測或保證。" : "市場共識非預測或保證。"};
+  // 四、操作建議:價位取自成交密集區;最後一句為關鍵追蹤(只列營運訊號)
   const S = {
     bear: ["反彈調節、低檔分批、基本面確認後加碼",
-      `已持有者${up ? `反彈至 ${U(zr(up))}壓力區可視持股成本適度減碼` : "反彈時可視持股成本適度減碼"}${dn ? `，跌破 ${U(lv(dn.lo))}且基本面轉弱應重新評估，避免盲目攤平` : ""}`,
-      `尚未持有者${dn ? `以 ${U(zr(dn))}為重要支撐區，` : ""}等待股價止穩及 EPS 預估止跌後再分批進場。`],
+      `已持有者${up ? `反彈至 ${U(zr(up))}可適度減碼` : "反彈時可適度減碼"}${dn ? `，跌破 ${U(lv(dn.lo))}應重新評估` : ""}`,
+      `尚未持有者${dn ? `待 ${U(zr(dn))}止穩` : "待股價止穩"}且 EPS 預估止跌後再分批進場`],
     bull: ["拉回分批、突破加碼、跌破支撐減碼",
-      `已持有者${dn ? `守穩 ${U(zr(dn))}支撐區可續抱` : "趨勢向上可續抱"}${dn ? `，跌破 ${U(lv(dn.lo))}且預估轉為下修應降低部位` : "，以移動停利保護獲利"}`,
-      `尚未持有者${dn ? `拉回 ${U(zr(dn))}支撐區分批布局` : "拉回時分批布局"}${up ? `，突破 ${U(zr(up))}壓力區再加碼` : "，避免追高"}。`],
+      `已持有者${dn ? `守穩 ${U(zr(dn))}可續抱，跌破 ${U(lv(dn.lo))}應降低部位` : "趨勢向上可續抱，以移動停利保護獲利"}`,
+      `尚未持有者${dn ? `拉回 ${U(zr(dn))}分批布局` : "拉回時分批布局"}${up ? `，突破 ${U(zr(up))}再加碼` : ""}`],
     neu: ["區間操作、支撐分批、突破壓力再加碼",
-      `已持有者${up ? `反彈至 ${U(zr(up))}壓力區可適度調節` : "反彈時可適度調節"}${dn ? `，回落至 ${U(zr(dn))}支撐區再回補` : ""}`,
-      `尚未持有者${dn ? `於 ${U(zr(dn))}止穩後分批布局` : "於股價止穩後分批布局"}${up ? `，突破 ${U(zr(up))}壓力區再加碼` : ""}。`],
+      `已持有者${up ? `反彈至 ${U(zr(up))}可適度調節` : "反彈時可適度調節"}${dn ? `，回落至 ${U(zr(dn))}再回補` : ""}`,
+      `尚未持有者${dn ? `於 ${U(zr(dn))}止穩後分批布局` : "於股價止穩後分批布局"}${up ? `，突破 ${U(zr(up))}再加碼` : ""}`],
   }[K];
-  const sAct = {h: `操作建議：${S[0]}`, p: S[1] + "；", b: S[2]};
+  const trk = [gm1!=null ? `單季毛利率能否守住 ${Math.floor(gm1*20)*5}%` : "",
+    rev!=null && rev<-0.02 ? `${f2 ? f2.lab + " " : ""}EPS 預估是否止跌` : rev!=null && rev>0.02 ? "EPS 預估能否持續上修" : "EPS 預估修正方向",
+    mo && mo.yoy!=null ? `月營收年增能否維持 ${Math.max(0, Math.floor(mo.yoy/5)*5)}% 以上` : rq && rq.growth!=null ? `本季營收${rq.growth>=0 ? "年增" : "年減"} ${pc(Math.abs(rq.growth),0)} 能否達成` : ""].filter(Boolean);
+  const sAct = {h: `操作建議：${S[0]}`, p: `${S[1]}；${S[2]}；`, b: `關鍵追蹤：${trk.join("、")}。`};
   // 技術面研判:上方最近兩個壓力、現價位置、下方支撐,由高到低
   const hiP = Math.max(...rows.map(r=>r[2])), lv5 = [];
   [...above.slice(0, 2)].reverse().forEach(z=>{ const s = zs(z);
@@ -1393,7 +1413,10 @@ function reportData(){
     const per = da.slice(0,4)===db.slice(0,4) ? `${da.slice(0,4)}/${+da.slice(5,7)}～${+db.slice(5,7)} 月` : `${da.slice(0,4)}/${+da.slice(5,7)}～${db.slice(0,4)}/${+db.slice(5,7)} 月`;
     const tn = (d.turns||[]).find(x=>Math.abs(x.a - ta) <= 3), nw = tn && tn.news && tn.news[0];
     let r;
-    if(nw){ const ds = (nw.ts||"").slice(5,10).split("-").map(Number); r = `${cut(noBroker(nw.tz || nw.t), 34)}（${nw.pub ? noBroker(nw.pub) + "，" : ""}${ds[0]}/${ds[1]}）`; }
+    if(nw){ const ds = (nw.ts||"").slice(5,10).split("-").map(Number); const tl = `（${nw.pub ? noBroker(nw.pub) + "，" : ""}${ds[0]}/${ds[1]}）`, wd = t => [...t].reduce((a,c)=>a + (c.charCodeAt(0)<0x2000 ? 0.55 : 1), 0);
+      let h = noBroker(nw.tz || nw.t); const room = 38.5 - wd(tl);
+      if(wd(h) > room){ let o = ""; for(const ch of h){ if(wd(o + ch) > room - 1) break; o += ch; } h = o + "…"; }
+      r = h + tl; }
     else {
       const qs = d.quarterly.map((q,i)=>({...q, i, rd: Date.parse(q.end)/86400000 + 30})).filter(q=>q.rd>=ta && q.rd<=tb), q = qs[qs.length-1], qp = q ? d.quarterly[q.i-1] : null;
       const gm = x => x && x.gp!=null && x.rev ? x.gp/x.rev : null, qq = q && qp && qp.rev ? q.rev/qp.rev-1 : null, g1 = gm(q), g0 = gm(qp);
