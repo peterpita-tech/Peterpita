@@ -1238,39 +1238,44 @@ const RZ = {bins: 64, sw: 7, k: 5, strong: 0.16, mid: 0.08};   // 報告用較�
 // 報告用區間:強、中度優先,至少保留 3 個(不足時補成交量較大的弱區間)
 function rzones(d, rows){ const Z = zones(d, rows, RZ), keep = Z.zones.filter(z=>z.strength), rest = Z.zones.filter(z=>!z.strength).sort((a,b)=>b.share-a.share);
   Z.zones = [...keep, ...rest.slice(0, Math.max(0, 3-keep.length))].sort((a,b)=>b.lo-a.lo); return Z; }
-// 技術面圖(一頁式報告用,配色同網頁 K 線圖):左側分價量、成交密集區標「區間(強度)」、高低點標價、均線與現價
+// 技術面圖(一頁式報告用):左側分價量、壓力區褐色、支撐區綠色並標「區間(強度)」、高低點標價
+const RTH = {
+  light: {bg:"#ffffff", grid:"#e4e4e4", text:"#555", up:"#1f1f1f", dn:"#d0312d", vp:"rgba(64,140,96,.42)", vpS:"rgba(47,112,74,.72)", res:"rgba(214,140,95,.30)", sup:"rgba(120,185,130,.32)", resT:"#8b4a1c", supT:"#2f7a4a", piv:"#333", halo:"#ffffff"},
+  dark:  {bg:"#131722", grid:"#2a2e39", text:"#8a8f9c", up:"#d1d4dc", dn:"#f23645", vp:"rgba(76,175,120,.35)", vpS:"rgba(76,175,120,.62)", res:"rgba(214,140,95,.26)", sup:"rgba(120,185,130,.24)", resT:"#f0b37e", supT:"#7fd19b", piv:"#c9ccd4", halo:"#131722"},
+};
 function reportChartSVG(d, n, theme="light", W=552, H=250){
-  const T = THEME[theme] || THEME.light, bg = T.bg || "#ffffff", all = d.ohlcv, s = Math.max(0, all.length-n), rows = all.slice(s), m = rows.length;
-  const L = 4, R = 46, Tp = 16, B = 16, pw = W-L-R, ph = H-B;
+  const T = RTH[theme] || RTH.light, all = d.ohlcv, s = Math.max(0, all.length-n), rows = all.slice(s), m = rows.length;
+  const L = 4, R = 40, Tp = 16, B = 16, pw = W-L-R, ph = H-B;
   const Z = rzones(d, rows), vp = Z.vp, lo = vp.lo, hi = vp.hi, pad = (hi-lo)*0.05;
   const Y = v => Tp + (1-(v-(lo-pad))/((hi+pad)-(lo-pad)))*(ph-Tp), X = i => L + (i+0.5)/m*pw, bw = Math.max(0.8, pw/m*0.6);
-  const o = [`<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg" font-family="${FONT}"><rect width="${W}" height="${H}" fill="${bg}"/>`];
-  const st = (()=>{ const raw=(hi-lo)/8, p=Math.pow(10,Math.floor(Math.log10(raw||1))), f=raw/p; return (f<=1?1:f<=2?2:f<=5?5:10)*p; })();
-  for(let v=Math.ceil((lo-pad)/st)*st; v<=hi+pad; v+=st){ const y = Y(v); if(y<Tp-1) continue; o.push(`<line x1="${L}" x2="${W-R}" y1="${y}" y2="${y}" stroke="${T.grid}"/><text x="${W-R+4}" y="${y+3}" font-size="9" fill="${T.text}">${lv(v)}</text>`); }
-  let lm = "";
-  rows.forEach((r,i)=>{ const mo = day(r[0]).slice(0,7); if(mo!==lm){ lm = mo; if(i<3) return; o.push(`<line x1="${X(i)}" x2="${X(i)}" y1="${Tp}" y2="${ph}" stroke="${T.grid}"/><text x="${X(i)}" y="${H-4}" font-size="9" fill="${T.text}" text-anchor="middle">${mo.slice(5)==="01" ? mo.slice(0,4) : (+mo.slice(5))+"月"}</text>`); } });
-  const band = Z.zones.map(z=>({...z, y1: Y(Math.min(z.hi, hi+pad)), y2: Y(Math.max(z.lo, lo-pad))})).filter(z=>z.y2>Tp && z.y1<ph);
-  for(const z of band) o.push(`<rect x="${L}" y="${z.y1}" width="${pw}" height="${Math.max(3, z.y2-z.y1)}" fill="${T.zone}" stroke="${T.zoneS}" stroke-width=".6" stroke-dasharray="4,3"/>`);
-  // 分價量(左側;綠為上漲日成交量、紅為下跌日)
+  const o = [`<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg" font-family="${FONT}"><rect width="${W}" height="${H}" fill="${T.bg}"/>`];
+  const st = (()=>{ const raw=(hi-lo)/9, p=Math.pow(10,Math.floor(Math.log10(raw||1))), f=raw/p; return (f<=1?1:f<=2?2:f<=5?5:10)*p; })();
+  for(let v=Math.ceil((lo-pad)/st)*st; v<=hi+pad; v+=st){ const y = Y(v); if(y<Tp-1) continue; o.push(`<line x1="${L}" x2="${W-R}" y1="${y}" y2="${y}" stroke="${T.grid}" stroke-width=".7"/><text x="${W-R+4}" y="${y+3}" font-size="8.5" fill="${T.text}">${lv(v)}</text>`); }
+  const MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]; let lm = "";
+  rows.forEach((r,i)=>{ const mo = day(r[0]).slice(0,7); if(mo!==lm){ lm = mo; if(i<3) return; o.push(`<line x1="${X(i)}" x2="${X(i)}" y1="${Tp}" y2="${ph}" stroke="${T.grid}" stroke-width=".7"/><text x="${X(i)}" y="${H-4}" font-size="8.5" fill="${T.text}" text-anchor="middle" ${mo.slice(5)==="01" ? 'font-weight="700"' : ""}>${mo.slice(5)==="01" ? mo.slice(0,4) : MON[+mo.slice(5)-1]}</text>`); } });
+  o.push(`<line x1="${L}" x2="${W-R}" y1="${ph}" y2="${ph}" stroke="${T.text}" stroke-width=".6"/>`);
+  // 區間色帶:現價以上為壓力(褐)、現價所在與以下為支撐(綠)
+  const band = Z.zones.map(z=>({...z, sup: z.kind!=="壓力", y1: Y(Math.min(z.hi, hi+pad)), y2: Y(Math.max(z.lo, lo-pad))})).filter(z=>z.y2>Tp && z.y1<ph);
+  for(const z of band) o.push(`<rect x="${L}" y="${z.y1}" width="${pw}" height="${Math.max(3, z.y2-z.y1)}" fill="${z.sup ? T.sup : T.res}"/>`);
+  // 分價量(左側,落在強區間的價位加深)
   const vpw = pw*0.3, vmx = Math.max(...vp.v)||1;
-  vp.v.forEach((v,k)=>{ const y1 = Y(vp.lo+(k+1)*vp.st), y2 = Y(vp.lo+k*vp.st), w = v/vmx*vpw, wu = vp.up[k]/vmx*vpw, h = Math.max(0.8, y2-y1-0.8);
-    o.push(`<rect x="${L}" y="${y1+0.4}" width="${wu.toFixed(1)}" height="${h}" fill="${T.vpUp}"/><rect x="${(L+wu).toFixed(1)}" y="${y1+0.4}" width="${Math.max(0,w-wu).toFixed(1)}" height="${h}" fill="${T.vpDn}"/>`); });
+  vp.v.forEach((v,k)=>{ const p0 = vp.lo+k*vp.st, y1 = Y(p0+vp.st), y2 = Y(p0), strong = Z.zones.some(z=>z.strength==="強" && p0+vp.st/2>=z.lo && p0+vp.st/2<=z.hi);
+    o.push(`<rect x="${L}" y="${y1+0.4}" width="${(v/vmx*vpw).toFixed(1)}" height="${Math.max(0.8, y2-y1-0.8)}" fill="${strong ? T.vpS : T.vp}"/>`); });
+  // K 線
   rows.forEach((r,i)=>{ const c = r[4]>=r[1] ? T.up : T.dn, x = X(i);
     o.push(`<line x1="${x}" x2="${x}" y1="${Y(r[2]).toFixed(1)}" y2="${Y(r[3]).toFixed(1)}" stroke="${c}" stroke-width=".8"/><rect x="${(x-bw/2).toFixed(1)}" y="${Y(Math.max(r[1],r[4])).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(0.8, Math.abs(Y(r[1])-Y(r[4]))).toFixed(1)}" fill="${c}"/>`); });
-  const line = (a, c, w=1.2) => { let p="", pen=false; for(let i=0;i<m;i++){ const v = a[s+i]; if(v==null){ pen=false; continue; } p += (pen?"L":"M")+X(i).toFixed(1)+","+Y(v).toFixed(1); pen=true; } return `<path d="${p}" fill="none" stroke="${c}" stroke-width="${w}"/>`; };
-  o.push(line(d.maY, "#ab47bc", 1.4), line(d.ma60, "#2962ff"), line(d.ma20, "#ff9800"));
   // 高低點標價(避開彼此重疊)
   const used = [], fsP = 8;
   for(const p of zigzag(rows, 0.1)){
     const x = X(p.i), y = p.t==="H" ? Y(p.v)-3 : Y(p.v)+fsP+1, t = p.v>=1000 ? fx(p.v,0) : fx(p.v,2), w = t.length*fsP*0.56;
     const box = [x-w/2, y-fsP, x+w/2, y+1];
     if(box[0]<L+1 || box[2]>W-R-1 || box[1]<Tp-2 || box[3]>ph-1 || used.some(b=>!(box[2]<b[0]-3 || box[0]>b[2]+3 || box[3]<b[1] || box[1]>b[3]))) continue;
-    used.push(box); o.push(`<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="${fsP}" fill="${T.hi}" text-anchor="middle">${t}</text>`);
+    used.push(box); o.push(`<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="${fsP}" fill="${T.piv}" text-anchor="middle">${t}</text>`);
   }
-  // 區間標籤「低-高(強度)」:挑 K 線最少遮到的位置
-  const fsZ = Math.round(H*0.064), boxes = [], pivB = used.slice();
+  // 區間標籤:「低-高(強度)」,壓力褐字、支撐綠字
+  const fsZ = Math.round(H*0.068), boxes = [], pivB = used.slice();
   for(const z of [...band].sort((a,b)=>a.y1-b.y1)){
-    const sg = z.strength==="強" ? "強" : z.strength==="中度" ? "中" : "弱", t = `${lv(z.lo)}-${lv(z.hi)}(${sg})`, w = [...t].reduce((a,c)=>a + (c.charCodeAt(0)<0x2000 ? 0.58 : 1), 0)*fsZ;
+    const st = z.strength==="強" ? "強" : z.strength==="中度" ? "中" : "弱", t = `${lv(z.lo)}-${lv(z.hi)}(${st})`, w = [...t].reduce((a,c)=>a + (c.charCodeAt(0)<0x2000 ? 0.58 : 1), 0)*fsZ;
     const yc = clamp((Math.max(z.y1,Tp)+Math.min(z.y2,ph))/2 + fsZ*0.36, Tp+fsZ, ph-2), top = yc-fsZ, bot = yc+2;
     let best = null;
     for(let x=L+6; x<=W-R-w-4; x+=6){
@@ -1281,12 +1286,9 @@ function reportChartSVG(d, n, theme="light", W=552, H=250){
       cost += (x-L)*0.004;
       if(!best || cost<best.c) best = {x, c: cost};
     }
-    if(!best) continue;
     boxes.push([best.x, top, best.x+w, bot]);
-    o.push(`<text x="${best.x}" y="${yc.toFixed(1)}" font-size="${fsZ}" font-weight="700" fill="${T.lab}" stroke="${bg}" stroke-width="3" stroke-opacity=".8" paint-order="stroke">${t}</text>`); }
-  const yP = Y(d.price);
-  o.push(`<line x1="${L}" x2="${W-R}" y1="${yP}" y2="${yP}" stroke="${T.px}" stroke-dasharray="3,3"/><rect x="${W-R}" y="${yP-8}" width="${R-2}" height="16" rx="2" fill="${T.px}"/><text x="${W-R+4}" y="${yP+4}" font-size="9.5" font-weight="700" fill="${T.pxT}">${px(d.price)}</text>`);
-  o.push(`<text x="${L+2}" y="11" font-size="9.5" font-weight="700" fill="${T.hi}">${esc(d.code)} (Daily) ${px(d.price)}　<tspan fill="#ff9800">━ 月線</tspan> <tspan fill="#2962ff">━ 季線</tspan> <tspan fill="#ab47bc">━ 年線</tspan></text></svg>`);
+    o.push(`<text x="${best.x}" y="${yc.toFixed(1)}" font-size="${fsZ}" font-weight="700" fill="${z.sup ? T.supT : T.resT}" stroke="${T.halo}" stroke-width="3" stroke-opacity=".75" paint-order="stroke">${t}</text>`); }
+  o.push(`<text x="${L+2}" y="11" font-size="9.5" font-weight="700" fill="${T.piv}">${esc(d.code)} (Daily) ${px(d.price)}</text></svg>`);
   return {svg: o.join(""), Z, rows};
 }
 function reportData(){
@@ -1370,10 +1372,11 @@ function reportData(){
   const hiP = Math.max(...rows.map(r=>r[2])), lv5 = [];
   [...above.slice(0, 2)].reverse().forEach(z=>{ const s = zs(z);
     lv5.push({t: z===above[above.length-1] && z.hi>=hiP*0.9 ? `${zr(z)} 具${s}壓力，突破恢復右側創高行情` : z===up ? `站穩 ${zr(z)} ${s}壓力區，才有機會再向上彈升` : `${zr(z)} 具籌碼面${s}壓力，站回才能止穩`}); });
-  if(inZ) lv5.push({t: `現價 ${px(P)} 位於 ${zr(inZ)} 成交密集區${mY!=null ? `，${P>=mY ? "站上" : "低於"}年線 ${lv(mY)}` : ""}${zs(inZ)==="強" ? "，具籌碼面強支撐" : ""}`, now: true});
+  if(inZ) lv5.push({t: `現價 ${px(P)} 位於 ${zr(inZ)} 成交密集區，${zs(inZ)==="強" ? "具籌碼面強支撐，有機會止跌反彈" : "區間整理"}`, now: true});
   else lv5.push({t: `現價 ${px(P)}${up && below[0] ? ` 位於 ${lv(below[0].hi)}～${lv(up.lo)} 之間` : ""}${mY!=null ? `，${P>=mY ? "站上" : "低於"}年線 ${lv(mY)}` : ""}`, now: true});
-  below.slice(0, 5 - lv5.length).forEach((z,i)=>{ const s = zs(z), ma = z.notes.some(t=>/線/.test(t));
+  below.slice(0, Math.max(1, 4 - lv5.length)).forEach((z,i)=>{ const s = zs(z), ma = z.notes.some(t=>/線/.test(t));
     lv5.push({t: i===0 && !inZ ? `${zr(z)} 具籌碼面${ma ? "與均線" : ""}${s}支撐，有機會止跌反彈` : `跌破 ${lv((i ? below[i-1] : inZ).lo)} 恐回測 ${zr(z)} ${s}支撐`}); });
+  const vNote = v.ok && v.cur ? `（${v.lab} 前瞻本益比 ${fx(v.cur,1)} 倍${posW ? `，${posW}族群區間 ${G.lo}–${G.hi} 倍` : ""}；估值為情境試算）` : `（${v.lab || ""} EPS 為負或無資料，本益比估值不適用）`;
   // 右下:年度 EPS 估值表
   const mul = muls(ST.pe.mul), [mLo, mMid, mHi] = mul.length>=3 ? mul : [mul[0]*0.8||15, mul[0]||20, mul[0]*1.2||25], selY = v.ys && v.ys[ST.pe.year] ? v.ys[ST.pe.year].y : null;
   const pr = q => q>=10 ? Math.round(q).toLocaleString("en-US") : q.toFixed(1);
@@ -1403,12 +1406,12 @@ function reportData(){
   });
   const ty = t => String(t).replace(/([一-鿿])([A-Za-z])/g, "$1 $2").replace(/([A-Za-z])([一-鿿])/g, "$1 $2");
   const secs = [sBull, sBear, sOps, sAct].map(x=>({h: ty(x.h), p: ty(x.p), b: ty(x.b)}));
-  return {tag: `個股評論｜${d.name}`, title, secs, tTitle: "技術面：股價、均線與壓力支撐", levels: lv5.map(x=>({...x, t: ty(x.t)})),
+  return {tag: `個股評論｜${d.name}`, title, secs, tTitle: "技術面：股價、成交密集區與壓力支撐", levels: lv5.slice(0, 5).map(x=>({...x, t: ty(x.t)})), vNote: ty(vNote),
     vTitle: `年度 EPS 本益比換算估值（${cs.trim()}；較低・中性・較高）`, tHead: ["會計財年", "EPS", "EPS 增速", "前瞻估值（較低・中性・較高）"], tNote, tRows,
     turns: turns.map(x=>({t: ty(x.t), r: ty(x.r), news: x.news})),
     src: `資料來源：Yahoo Finance${hasTV ? "、TradingView" : ""}、${d.mkt==="台股" ? "Google 新聞、證交所／櫃買中心月營收" : "Google 新聞與翻譯"}（${d.updated}）。註：價量區間依成交量分布整理為約值；估值與操作建議為情境試算，非預測或保證。`};
 }
-const RW = 1200, RH = 900, CW = 552, CH = 236, BH = 430;   // 一頁式報告 4:3;BH 為下半部高度
+const RW = 1200, RH = 900, CW = 552, CH = 250, BH = 430;   // 一頁式報告 4:3;BH 為下半部高度
 function reportHTML(){
   const d = D, R = reportData();
   const c1 = {l: reportChartSVG(d, RANGE, "light", CW, CH).svg, d: reportChartSVG(d, RANGE, "dark", CW, CH).svg};
@@ -1419,9 +1422,9 @@ function reportHTML(){
   <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;600;700;900&display=swap" rel="stylesheet">
   <style>
   @page{size:${RW/96}in ${RH/96}in;margin:0}
-  :root{--bg:#fff;--page:#e6e8ec;--text:#1a1a1a;--muted:#6b6b6b;--line:#cfcfcf;--acc:#11734a;--th:#11734a;--thT:#fff;--z:#f1f1f1;--now:#a8742c}
+  :root{--bg:#fff;--page:#e6e8ec;--text:#1a1a1a;--muted:#6b6b6b;--line:#cfcfcf;--acc:#11734a;--th:#11734a;--thT:#fff;--z:#f1f1f1;--now:#a8742c;--wait:#1f4e9a}
   body.tv{--acc:#2962ff;--th:#131722;--thT:#fff;--z:#f0f3fa;--now:#a8742c;--line:#e0e3eb}
-  body.dark{--bg:#131722;--page:#0b0d13;--text:#d1d4dc;--muted:#8a8f9c;--line:#2a2e39;--acc:#5b8cff;--th:#2a2e39;--thT:#f0f3fa;--z:#1a1e29;--now:#f7c948}
+  body.dark{--bg:#131722;--page:#0b0d13;--text:#d1d4dc;--muted:#8a8f9c;--line:#2a2e39;--acc:#5b8cff;--th:#2a2e39;--thT:#f0f3fa;--z:#1a1e29;--now:#f7c948;--wait:#8fb3ff}
   *{box-sizing:border-box}
   body{margin:0;background:var(--page);font-family:"Noto Serif TC","Noto Serif CJK TC","Songti TC","PMingLiU",serif;color:var(--text);font-variant-numeric:tabular-nums}
   .pg{width:${RW}px;height:${RH}px;margin:16px auto;background:var(--bg);padding:14px 36px 34px;position:relative;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 10px 40px rgba(0,0,0,.15)}
@@ -1434,7 +1437,8 @@ function reportHTML(){
   .bot{flex:none;height:${BH}px;display:grid;grid-template-columns:${CW}px ${CW}px;gap:${RW-72-2*CW}px}
   .ct{font-size:18.5px;padding-bottom:5px;border-bottom:1.5px solid var(--line);margin-bottom:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .ct.s2{font-size:16px;margin:10px 0 5px;padding-bottom:3px}
-  ul.lv{list-style:none;margin:6px 0 0;padding:0;font-size:13.5px;line-height:1.5}
+  .lt{font-size:14.5px;font-weight:900;margin:6px 0 2px} .vn{font-size:13.5px;color:var(--wait);font-weight:700;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  ul.lv{list-style:none;margin:0;padding:0;font-size:14px;line-height:1.5}
   ul.lv li{padding-left:1.1em;text-indent:-1.1em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} ul.lv li.now{color:var(--now);font-weight:900}
   table{width:100%;border-collapse:collapse;font-size:14.5px}
   th{background:var(--th);color:var(--thT);font-weight:900;padding:5px 6px;text-align:center;border-right:2px solid var(--bg);line-height:1.25}
@@ -1457,7 +1461,8 @@ function reportHTML(){
     <div class="top">${R.secs.map(sec).join("")}</div>
     <div class="bot">
       <div><div class="ct">${esc(R.tTitle)}</div><div class="cl">${c1.l}</div><div class="cd">${c1.d}</div>
-        <ul class="lv">${R.levels.map(l=>`<li class="${l.now ? "now" : ""}">□ ${esc(l.t)}</li>`).join("")}</ul></div>
+        <div class="lt">【技術面與前瞻估值綜合研判】</div>
+        <ul class="lv">${R.levels.map(l=>`<li class="${l.now ? "now" : ""}">□ ${esc(l.t)}</li>`).join("")}</ul><div class="vn">${esc(R.vNote)}</div></div>
       <div><div class="ct">${esc(R.vTitle)}</div>
         <table><tr>${R.tHead.map((h,i)=>`<th${i===3 ? ' style="width:46%"' : ""}>${esc(h)}</th>`).join("")}</tr>
           <tr><td class="nt" colspan="3">${esc(R.tNote[0])}</td><td class="nr">${esc(R.tNote[1])}</td></tr>${tr}</table>
@@ -1492,9 +1497,9 @@ async function makePPT(theme="green"){
   try{
     await loadPptx();
     const d = D, R = reportData(), k = 10/RW, I = v => +(v*k).toFixed(3);
-    const C = theme==="dark" ? {bg:"131722", text:"D1D4DC", mute:"8A8F9C", line:"2A2E39", acc:"5B8CFF", th:"2A2E39", z:"1A1E29", now:"F7C948", png:"#131722", ch:"dark"}
-            : theme==="tv" ? {bg:"FFFFFF", text:"1A1A1A", mute:"6B6B6B", line:"E0E3EB", acc:"2962FF", th:"131722", z:"F0F3FA", now:"A8742C", png:"#ffffff", ch:"light"}
-            : {bg:"FFFFFF", text:"1A1A1A", mute:"6B6B6B", line:"CFCFCF", acc:"11734A", th:"11734A", z:"F1F1F1", now:"A8742C", png:"#ffffff", ch:"light"};
+    const C = theme==="dark" ? {bg:"131722", text:"D1D4DC", mute:"8A8F9C", line:"2A2E39", acc:"5B8CFF", th:"2A2E39", z:"1A1E29", now:"F7C948", wait:"8FB3FF", png:"#131722", ch:"dark"}
+            : theme==="tv" ? {bg:"FFFFFF", text:"1A1A1A", mute:"6B6B6B", line:"E0E3EB", acc:"2962FF", th:"131722", z:"F0F3FA", now:"A8742C", wait:"2962FF", png:"#ffffff", ch:"light"}
+            : {bg:"FFFFFF", text:"1A1A1A", mute:"6B6B6B", line:"CFCFCF", acc:"11734A", th:"11734A", z:"F1F1F1", now:"A8742C", wait:"1F4E9A", png:"#ffffff", ch:"light"};
     const img = await svgToPng(reportChartSVG(d, RANGE, C.ch, CW, CH).svg, CW, CH, C.png);
     const p = new PptxGenJS(); p.layout = "LAYOUT_4x3"; p.title = `${d.code} 個股評論`;
     const s = p.addSlide(); s.background = {color: C.bg};
@@ -1509,7 +1514,10 @@ async function makePPT(theme="green"){
     const ct = (t, x, y, w, fs=18.5) => { T(t, x, y, w, fs+6, {fontSize: pt(fs), fit:"shrink"}); s.addShape(p.ShapeType.line, {x:I(x), y:I(y+fs+10), w:I(w), h:0, line:{color:C.line, width:1}}); };
     ct(R.tTitle, 36, top, CW); ct(R.vTitle, xr, top, CW);
     s.addImage({data: img, x:I(36), y:I(top+38), w:I(CW), h:I(CH)});
-    T(R.levels.map((l,i)=>({text: "□ " + l.t, options:{color: l.now ? C.now : C.text, bold: !!l.now, breakLine: i<R.levels.length-1}})), 36, top+38+CH+8, CW, R.levels.length*20+4, {fontSize: pt(13.5), lineSpacingMultiple:1.05, fit:"shrink"});
+    let yl = top + 38 + CH + 6;
+    T("【技術面與前瞻估值綜合研判】", 36, yl, CW, 22, {fontSize: pt(14.5), bold:true}); yl += 24;
+    T(R.levels.map((l,i)=>({text: "□ " + l.t, options:{color: l.now ? C.now : C.text, bold: !!l.now, breakLine: i<R.levels.length-1}})), 36, yl, CW, R.levels.length*21, {fontSize: pt(14), lineSpacingMultiple:1.05, fit:"shrink"}); yl += R.levels.length*21 + 1;
+    T(R.vNote, 36, yl, CW, 20, {fontSize: pt(13.5), bold:true, color:C.wait, fit:"shrink"});
     const cell = (t, o={}) => ({text: t, options:{fontFace:F, fontSize: pt(14.5), color:C.text, valign:"middle", align:"center", margin:[0,0.04,0,0.05], ...o}});
     const tb = [R.tHead.map(h=>cell(h, {bold:true, color:"FFFFFF", fill:{color:C.th}, fontSize: pt(14)})),
       [cell(R.tNote[0], {colspan:3, align:"left", fontSize: pt(11.5), color:C.mute}), cell(R.tNote[1], {bold:true, color:C.acc})]]
