@@ -1354,10 +1354,10 @@ function reportData(){
   const tgt = c.t.mean ? `分析師 ${d.targets.n || c.tot} 位、平均目標價 ${px(c.t.mean)}（${sp(c.t.mean/d.price-1)}）` : "";
   const pack = (arr, max) => { const o = []; let L = 0; for(const t of arr){ if(!t) continue; if(L + t.length > max && o.length) break; o.push(t); L += t.length + 1; } return o.join("；"); };
   const sBull = {h: `看多觀點：${pros.slice(0,2).map(x=>x.h).join("、") || "利多訊號有限"}`,
-    p: (pack([...pros.slice(0,2).map(x=>x.t), bullN[0] && `新聞：${cutN(bullN[0])}`], 100) || "近期沒有明顯利多") + "；",
+    p: (pack([...pros.slice(0,2).map(x=>x.t), pros.length<2 && bullN[0] && `新聞：${cutN(bullN[0])}`], 100) || "近期沒有明顯利多") + "；",
     b: (chipB || (c.t.mean && c.t.mean > P ? tgt : "") || (rsi!=null && rsi<=30 ? tech : "") || (maA.length ? `股價站上${maA.join("與")}` : "") || "利多訊號有限") + "。"};
   const sBear = {h: `看空觀點：${cons.slice(0,2).map(x=>x.h).join("、") || "利空訊號有限"}`,
-    p: (pack([...cons.slice(0,2).map(x=>x.t), bearN[0] && `新聞：${cutN(bearN[0])}`], 100) || "近期沒有明顯利空") + "；",
+    p: (pack([...cons.slice(0,2).map(x=>x.t), cons.length<2 && bearN[0] && `新聞：${cutN(bearN[0])}`], 100) || "近期沒有明顯利空") + "；",
     b: (cons[2] ? cons[2].t : tech || (dn ? `若跌破 ${U0(lv(dn.lo))}支撐，修正幅度恐擴大` : "利空訊號有限")) + "。"};
   // 三、營運展望:法說會管理層展望(新聞標題)、中期市場共識、長期 EPS 成長
   const O = opsInfo(d), GN = (d.guide && d.guide.news) || [];
