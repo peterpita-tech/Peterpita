@@ -14,7 +14,8 @@
 
 用法
   python fetch_gann.py --prev https://.../gann/data.json   # 接續網站上的上一版,只補最近幾天
-  python fetch_gann.py --years 2                           # 從頭抓近 2 年
+  python fetch_gann.py                                     # 從頭抓期交所開放查詢的全部期間(近 3 年)
+期交所三大法人資料只開放查詢近 3 年;網站上的 data.json 會一直累積,不刪舊資料。
 輸出 data.json(只存原始數字,指標在網頁上計算)
 """
 import argparse
@@ -180,10 +181,14 @@ def months(start, end):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--prev", default="", help="網站上一版 data.json 的網址")
-    ap.add_argument("--years", type=float, default=2)
+    ap.add_argument("--years", type=float, default=0, help="只保留近幾年(0 = 全部保留)")
     a = ap.parse_args()
     today = dt.datetime.now(TW).date()
-    keep_from = today - dt.timedelta(days=int(365.25 * a.years))
+    keep_from = today - dt.timedelta(days=int(365.25 * a.years)) if a.years else dt.date(1990, 1, 1)
+    try:   # 期交所三大法人只能查詢近 3 年(含當天往前 3 年的同一天)
+        floor = today.replace(year=today.year - 3)
+    except ValueError:
+        floor = today.replace(year=today.year - 3, day=28)
 
     old = {}
     if a.prev:
@@ -193,15 +198,19 @@ def main():
             print(f"[gann] 接續上一版 {len(old)} 天(到 {max(old)})", flush=True)
         except Exception as e:  # noqa: BLE001
             print(f"[gann] 讀不到上一版({e}),從頭抓", flush=True)
-    if old and max(old) >= today.isoformat():
+    gap = old and min(old) > (floor + dt.timedelta(days=7)).isoformat()   # 舊資料不到 3 年 → 往前補
+    if old and max(old) >= today.isoformat() and not gap:
         print(f"[gann] 今天 {today} 的資料已經有了,不用再抓", flush=True)
         return changed(False)
-    start = (dt.date.fromisoformat(max(old)) - dt.timedelta(days=10)) if old else keep_from
+    start = (dt.date.fromisoformat(max(old)) - dt.timedelta(days=10)) if old else max(floor, keep_from)
+    spans = ([(floor, dt.date.fromisoformat(min(old)))] if gap else []) + [(start, today)]
+    if gap:
+        print(f"[gann] 往前補 {floor} ~ {min(old)}", flush=True)
 
     inst, lg = {}, {}
     first = True
     try:
-        for s, e in months(start, today):
+        for s, e in (m for a0, b0 in spans for m in months(a0, b0)):
             print(f"[gann] 期交所 {s} ~ {e}", flush=True)
             inst.update(institutional(s, e, debug=first))
             lg.update(large(s, e, debug=first))
@@ -212,7 +221,7 @@ def main():
             raise
         print(f"::warning::期交所這次抓不到({str(e)[:120]}),網站保留上一版,等下一次排程", flush=True)
         return changed(False)
-    idx = twii(start - dt.timedelta(days=5))
+    idx = twii(min(x for x, _ in spans) - dt.timedelta(days=5))
 
     rows = dict(old)
     for d in sorted(set(inst) & set(lg)):
@@ -227,7 +236,7 @@ def main():
     rows = [rows[k] for k in sorted(rows) if k >= keep_from.isoformat()]
     if not rows:
         sys.exit("[gann] 沒有任何資料")
-    if old and rows[-1]["d"] <= max(old):
+    if old and rows[-1]["d"] <= max(old) and not gap:
         print(f"[gann] 期交所還沒公布 {rows[-1]['d']} 之後的資料,等下一次排程", flush=True)
         return changed(False)
     OUT.write_text(json.dumps({"updated": dt.datetime.now(TW).strftime("%Y-%m-%d %H:%M"), "rows": rows},
