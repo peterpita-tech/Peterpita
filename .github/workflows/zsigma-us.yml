@@ -24,6 +24,7 @@ on:
       - "sn/**"
       - "gann/**"
       - "stock/index.html"
+      - "broker/**"
       - ".github/workflows/zsigma-us.yml"
 
 permissions:
@@ -172,7 +173,7 @@ jobs:
           STRAT: ${{ hashFiles('strategies/策略選股.html') != '' && 'success' || 'missing' }}
           STRAT_US: ${{ hashFiles('strategies-us/策略選股_美股.html') != '' && 'success' || 'missing' }}
         run: |
-          mkdir -p _site/tw _site/news _site/strategies _site/strategies-us _site/patterns _site/sn _site/gann _site/stock
+          mkdir -p _site/tw _site/news _site/strategies _site/strategies-us _site/patterns _site/sn _site/gann _site/stock _site/broker
           touch _site/.nojekyll
           if [ "$US" = success ]; then
             cp "zsigma-us/籌碼結構掃描_美股.html" _site/index.html
@@ -217,6 +218,8 @@ jobs:
           cp stock/index.html _site/stock/index.html
           if [ -f stock/data/index.json ]; then cp -r stock/data _site/stock/data
           else (cd stock && python fetch_stock.py --mirror "$SITE/stock/" && cp -r data ../_site/stock/data) || echo "::warning::個股分析資料不存在"; fi
+          # 券商觀點對照公開版（整頁密碼加密）
+          if [ -f broker/index.html ]; then cp broker/index.html _site/broker/index.html; fi
           if [ "$US" != success ] && [ "$TW" != success ] && [ "$NEWS" != success ] && [ "$STRAT" != success ]; then
             echo "::error::這次沒有任何市場更新成功"; exit 1
           fi
