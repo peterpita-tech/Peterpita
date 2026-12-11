@@ -327,6 +327,222 @@ def news_google(q):
     return out
 
 
+# ---------- TradingView:年度 EPS(實際＋市場預估到 4~5 年後),一次連線批次查
+TVDATA = {}
+
+
+def tv_symbol(sym):
+    if sym.endswith(".TW"):
+        return "TWSE:" + code_of(sym)
+    if sym.endswith(".TWO"):
+        return "TPEX:" + code_of(sym)
+    return sym.replace("-", ".")
+
+
+def tv_batch(syms, chunk=150, wait=40):
+    """回傳 {Yahoo 代碼: {"ccy": 財報幣別, "fy": [[年度, 實際, 預估], ...]}};連不上就回空,網頁改用 Yahoo 預估。"""
+    import random
+    import string
+    try:
+        import websocket
+    except ImportError:
+        return {}
+    out, back = {}, {tv_symbol(s): s for s in syms}
+    frame = lambda m, p: (lambda j: f"~m~{len(j)}~m~{j}")(json.dumps({"m": m, "p": p}, separators=(",", ":")))
+    keys = list(back)
+    for i in range(0, len(keys), chunk):
+        part, done = keys[i:i + chunk], set()
+        try:
+            ws = websocket.create_connection("wss://data.tradingview.com/socket.io/websocket?from=symbols%2F&type=chart",
+                                             header=["Origin: https://www.tradingview.com"], timeout=20)
+            qs = "qs_" + "".join(random.choices(string.ascii_lowercase, k=12))
+            for m, p in (("set_auth_token", ["unauthorized_user_token"]), ("quote_create_session", [qs]),
+                         ("quote_set_fields", [qs, "earnings_fy_h", "fundamental_currency_code"]), ("quote_add_symbols", [qs] + part)):
+                ws.send(frame(m, p))
+            t0 = time.time()
+            while time.time() - t0 < wait and len(done) < len(part):
+                raw = ws.recv()
+                for msg in re.split(r"~m~\d+~m~", raw):
+                    if msg.startswith("~h~"):
+                        ws.send(f"~m~{len(msg)}~m~{msg}")
+                        continue
+                    if not msg.startswith("{"):
+                        continue
+                    j = json.loads(msg)
+                    if j.get("m") == "qsd":
+                        x = j["p"][1]
+                        v = x.get("v") or {}
+                        o = out.setdefault(back.get(x.get("n"), x.get("n")), {"ccy": None, "fy": []})
+                        if v.get("fundamental_currency_code"):
+                            o["ccy"] = v["fundamental_currency_code"]
+                        if v.get("earnings_fy_h"):
+                            o["fy"] = [[int(e["FiscalPeriod"][:4]), r4(e.get("Actual")), r4(e.get("Estimate"))]
+                                       for e in v["earnings_fy_h"] if str(e.get("FiscalPeriod", ""))[:4].isdigit()][-10:]
+                    elif j.get("m") == "quote_completed":
+                        done.add(j["p"][1])
+            ws.close()
+        except Exception as e:  # noqa: BLE001
+            print(f"  TradingView 失敗:{str(e)[:120]}", flush=True)
+    out = {k: v for k, v in out.items() if v["fy"]}
+    print(f"[stock] TradingView 年度 EPS {len(out)}/{len(syms)} 檔", flush=True)
+    return out
+
+
+def tv_pack(sym, ccy):
+    x = TVDATA.get(sym)
+    if not x:
+        return None
+    f = fx_rate(x["ccy"], ccy) if x.get("ccy") and ccy and x["ccy"] != ccy else 1.0
+    cv = lambda v: None if v is None else r4(v * f)
+    return {"ccy": ccy or x.get("ccy"), "fy": [[y, cv(a), cv(e)] for y, a, e in x["fy"]]}
+
+
+# ---------- 關鍵轉折:近一年漲跌超過 20% 的三段波段,搜尋轉折點前後的新聞(已搜過的轉折點沿用上一版)
+TURN_MAX = int(os.environ.get("TURN_NEWS_MAX", "150"))   # 每次執行最多新搜幾個轉折點
+_TURN_USED = [0]
+_TURN_LOCK = __import__("threading").Lock()
+MOVE_EN = re.compile(r"jump|surge|soar|climb|rall|rise|gain|spike|rebound|plunge|fall|drop|tumble|sink|slump|slide|crash|sell-?off|"
+                     r"downgrad|upgrad|earnings|guidance|forecast|outlook|results|revenue|profit|loss|lawsuit|deal|acqui|buy|stake|"
+                     r"tariff|ban|order|contract|approval|launch|layoff|ceo|probe|investig", re.I)
+MOVE_ZH = re.compile(r"漲停|大漲|飆|噴|創高|新高|跳空|跌停|重挫|大跌|崩|暴跌|下殺|營收|財報|法說|財測|獲利|EPS|目標價|調升|調降|"
+                     r"訂單|併購|入股|關稅|禁令|裁員|處分|利多|利空|股價")
+GOOD_SRC = re.compile(r"Reuters|CNBC|Bloomberg|Barron|Wall Street Journal|WSJ|Yahoo Finance|MarketWatch|Financial Times|Investor's Business|"
+                      r"中央社|經濟日報|工商時報|鉅亨|MoneyDJ|自由財經|聯合新聞網|Yahoo股市|財訊|商周|天下", re.I)
+UP_W = re.compile(r"jump|surge|soar|climb|rall|rise|gain|spike|rebound|upgrad|beat|record|high|漲停|大漲|飆|噴|創高|新高|上修|利多|調升|強攻|旺", re.I)
+DN_W = re.compile(r"plunge|fall|drop|tumble|sink|slump|slide|crash|sell-?off|downgrad|miss|cut|lawsuit|probe|fear|low|跌停|重挫|大跌|崩|暴跌|下殺|下修|利空|調降|賣壓|衰退|虧損", re.I)
+FLUFF_EN = re.compile(r"\?$|should you|could |is it time|best stock|buy now|set you up|millionaire|forever|prediction|vs\.|motley", re.I)
+
+
+def zigzag(rows, th):
+    """與網頁 zigzag() 相同:rows 為 [日, 開, 高, 低, 收, 量]。"""
+    P, mode, ext, hi, lo = [], 0, 0, 0, 0
+    for i in range(1, len(rows)):
+        h, l = rows[i][2], rows[i][3]
+        if mode == 0:
+            if h > rows[hi][2]:
+                hi = i
+            if l < rows[lo][3]:
+                lo = i
+            if lo < hi and rows[hi][2] >= rows[lo][3] * (1 + th):
+                P.append((lo, rows[lo][3])); mode, ext = 1, hi
+            elif hi < lo and rows[lo][3] <= rows[hi][2] * (1 - th):
+                P.append((hi, rows[hi][2])); mode, ext = -1, lo
+            continue
+        if mode == 1:
+            if h >= rows[ext][2]:
+                ext = i
+            elif l <= rows[ext][2] * (1 - th):
+                P.append((ext, rows[ext][2])); mode, ext = -1, i
+        else:
+            if l <= rows[ext][3]:
+                ext = i
+            elif h >= rows[ext][3] * (1 + th):
+                P.append((ext, rows[ext][3])); mode, ext = 1, i
+    if mode:
+        P.append((ext, rows[ext][2] if mode == 1 else rows[ext][3]))
+    return P
+
+
+def turn_legs(px, n=252, th=0.2, k=3):
+    rows = px[-n:]
+    P = zigzag(rows, th)
+    legs = [(P[i - 1], P[i]) for i in range(1, len(P))]
+    legs.sort(key=lambda L: -abs(math.log(L[1][1] / L[0][1])) if L[0][1] > 0 and L[1][1] > 0 else 0)
+    return sorted([(rows[a[0]][0], a[1], rows[b[0]][0], b[1]) for a, b in legs[:k]])
+
+
+def turn_news_one(q, day0, zh, names, up=True):
+    """在轉折點前 3 天到後 10 天之間搜尋新聞,挑最能說明股價變化的兩則。"""
+    import email.utils
+    import requests
+    import xml.etree.ElementTree as ET
+    d0 = EPOCH + dt.timedelta(days=day0)
+    a, b = d0 - dt.timedelta(days=3), d0 + dt.timedelta(days=10)
+    p = {"q": f"{q} after:{a} before:{b}", "hl": "zh-TW" if zh else "en-US", "gl": "TW" if zh else "US", "ceid": "TW:zh-Hant" if zh else "US:en"}
+    r = requests.get("https://news.google.com/rss/search", params=p, headers=UA, timeout=20)
+    if not r.ok:
+        raise RuntimeError(f"Google 新聞 {r.status_code}")
+    cand = []
+    for it in list(ET.fromstring(r.content).iter("item"))[:25]:
+        t, src = (it.findtext("title") or "").strip(), (it.findtext("source") or "").strip()
+        if src and t.endswith(" - " + src):
+            t = t[: -len(src) - 3]
+        try:
+            ts = email.utils.parsedate_to_datetime(it.findtext("pubDate")).date()
+        except Exception:  # noqa: BLE001
+            continue
+        low = t.lower()
+        sc = 3 * any(n and n.lower() in low for n in names) + 2 * len((MOVE_ZH if zh else MOVE_EN).findall(t)[:3]) \
+            + 2 * bool(GOOD_SRC.search(src)) - (2 * bool(re.search(r"[？?]", t)) if zh else 4 * bool(FLUFF_EN.search(t))) - 0.15 * abs((ts - d0).days) \
+            + 3 * bool((UP_W if up else DN_W).search(t)) - 3 * bool((DN_W if up else UP_W).search(t)) + 0.5 * (ts >= d0)
+        if not any(n and n.lower() in low for n in names):   # 標題要提到這家公司
+            continue
+        cand.append((sc, {"t": t, "pub": src, "url": it.findtext("link"), "ts": ts.isoformat()}))
+    cand.sort(key=lambda x: -x[0])
+    pick = []
+    for sc, x in cand:
+        if sc < 2 or any(x["t"].lower().split()[:4] == y["t"].lower().split()[:4] for y in pick):
+            continue
+        pick.append(x)
+        if len(pick) >= 2:
+            break
+    if not zh and pick:
+        zz = translate([x["t"] for x in pick])
+        for x, z in zip(pick, zz):
+            x["tz"] = z
+    return pick
+
+
+def prev_turns(sym):
+    """上一版的轉折新聞:本機有檔案就讀,否則從網站讀(分片機器沒有上一版資料)。"""
+    f = OUT / file_name(sym)
+    try:
+        if f.exists():
+            return json.loads(f.read_text(encoding="utf-8")).get("turns") or []
+        site = os.environ.get("SITE")
+        if site:
+            import requests
+            r = requests.get(f"{site.rstrip('/')}/stock/data/{file_name(sym)}", timeout=15)
+            if r.ok:
+                return r.json().get("turns") or []
+    except Exception:  # noqa: BLE001
+        pass
+    return []
+
+
+def turns(sym, px, info, name):
+    legs = turn_legs(px)
+    if not legs:
+        return []
+    old = {t["a"]: t for t in prev_turns(sym) if t.get("news") is not None}
+    zh = sym.endswith((".TW", ".TWO"))
+    if zh:
+        nm = re.sub(r"[-*]?(KY|DR)$", "", (name or info.get("shortName") or code_of(sym)).strip())
+        q, names = nm, [nm, code_of(sym)]
+    else:
+        nm = re.sub(r"[,.]?\s+(Inc\.?|Incorporated|Corporation|Corp\.?|Holdings?|Ltd\.?|Limited|Co\.?|plc|N\.V\.|S\.A\.|Group|Company)$", "",
+                    (info.get("shortName") or info.get("longName") or sym).strip(), flags=re.I)
+        nm = re.sub(r"[,.]?\s+(Inc\.?|Corporation|Corp\.?|Holdings?|Class [A-C])$", "", nm, flags=re.I).strip()
+        q, names = f'"{nm}" stock', [nm, sym.split(".")[0]]
+    out = []
+    for a, va, b, vb in legs:
+        t = {"a": a, "va": va, "b": b, "vb": vb, "news": None}
+        o = old.get(a) or next((v for k, v in old.items() if abs(k - a) <= 3), None)
+        if o:
+            t["news"] = o["news"]
+        else:
+            with _TURN_LOCK:
+                ok = _TURN_USED[0] < TURN_MAX
+                _TURN_USED[0] += ok
+            if ok:
+                try:
+                    t["news"] = turn_news_one(q, a, zh, names, vb > va)
+                except Exception as e:  # noqa: BLE001
+                    print(f"  {sym} 轉折新聞失敗:{str(e)[:80]}", flush=True)
+        out.append(t)
+    return out
+
+
 # ---------- 營運消息:官方月營收(台股)、評等變化與財報驚喜(Yahoo)
 _REV_TW = None
 _REV_LOCK = __import__("threading").Lock()
@@ -640,6 +856,7 @@ def fetch_one(sym, name):
         "targets": {k: num(pt.get(k)) for k in ("current", "mean", "median", "high", "low")} | {"n": num(info.get("numberOfAnalystOpinions"))},
         "rec": rec, "recKey": info.get("recommendationKey"),
         "industry": industry(info, sym), "news": nws, "events": events, "ops": ops, "ohlcv": px, "group": infer_group(sym, info),
+        "tv": tv_pack(sym, ccy), "turns": turns(sym, px, info, name),
     }
 
 
@@ -829,6 +1046,7 @@ def run_list(todo, names, dumps=()):
     global TRIPPED
     from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
     ok, fail, hung = [], [], 0
+    TVDATA.update(tv_batch([s for s in todo if s not in TVDATA]))
     t0 = time.time()
     pool = ThreadPoolExecutor(WORKERS + 8)
     queue, live, k, streak = list(todo), {}, 0, 0
