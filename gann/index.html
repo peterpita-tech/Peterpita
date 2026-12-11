@@ -162,6 +162,7 @@
       <p style="margin-top:6px"><b>背離：</b>高檔背離＝近 3 日內加權指數創 20 日新高，但小外資 5 日內減少超過 1,000 口且在 5 日均線之下；低檔背離＝近 3 日內創 20 日新低，但小外資 5 日內增加超過 1,000 口且在 5 日均線之上。同一段背離只標第一天（5 個交易日內不重複標示）。</p>
       <p style="margin-top:6px"><b>結算週：</b>每月第三個週三結算，結算前 2 個交易日到結算日轉倉頻繁、數字易失真，訊號降權；結算後次一交易日再確認方向。（遇休市順延的情況未特別處理。）</p>
       <p style="margin-top:6px"><b>雙重濾網：</b>小外資在分界之上且加權指數在 20 日線之上＝多方確認；兩者皆在下方＝空方確認；不一致＝分歧。</p>
+      <p style="margin-top:6px"><b>看空確認：</b>回測顯示，單看籌碼（空空象限）的看空訊號與基準差異不大；加權指數本身轉弱時，看空訊號的參考性較高。因此看空分三級：強＝雙重濾網空方確認且指數 20 日（週）均線下彎；中＝雙重濾網空方確認；參考＝空空象限但雙重濾網尚未空方確認。回測區另列「指數跌破年線」（日線 240 日、週線 52 週）的組合供對照，樣本少，僅供參考。</p>
       <p style="margin-top:6px"><b>布林通道：</b>均線模式下，小外資超出 20 日均線 ± 2 個標準差視為極端部位，常伴隨短線反轉。</p>
       <p style="margin-top:6px"><b>週線：</b>每週取最後一個交易日的部位與收盤，上述「日」改為「週」：5 週均線、20 週均線、連 2 週站穩才算穿越；背離改為近 2 週創 20 週新高（低），且小外資 4 週內減少（增加）超過 2,000 口；自動基準看近 26 週；含結算日的那一週標為結算週。</p>
       <p style="margin-top:6px">以上門檻為本頁固定的量化設定，與節目或其他人的判讀可能不同；未納入小台散戶多空比。</p>
@@ -186,10 +187,10 @@ const sgn = v => v==null || isNaN(v) ? "-" : (v>0?"+":"") + Math.round(v).toLoca
 const cls = v => v>0 ? "up" : v<0 ? "down" : "flat";
 const idxf = v => v==null ? "-" : v.toLocaleString("en-US",{maximumFractionDigits:0});
 let RAW = [], ROWS = [], MODE = localStorage.getItem("gann_mode") || "auto", BIAS = null, FREQ = localStorage.getItem("gann_freq") || "w", RANGE = null, HZ = null;
-// 日線與週線的參數:短均線、長均線、背離(近幾期創高低、看幾期增減、門檻口數)、自動基準看幾期、回測天期
+// 日線與週線的參數:短均線、長均線、背離(近幾期創高低、看幾期增減、門檻口數)、自動基準看幾期、回測天期、年線期數
 const PAR = {
-  d: {u: "日", s: 5, l: 20, rc: 3, dk: 5, th: 1000, bw: 60, ranges: [[60,"3月"],[120,"6月"],[250,"1年"],[0,"全部"]], r0: 120, hz: [5,20,60], hz0: 20, tblN: 60},
-  w: {u: "週", s: 5, l: 20, rc: 2, dk: 4, th: 2000, bw: 26, ranges: [[26,"半年"],[52,"1年"],[104,"2年"],[0,"全部"]], r0: 0, hz: [1,4,13], hz0: 4, tblN: 52},
+  d: {u: "日", s: 5, l: 20, rc: 3, dk: 5, th: 1000, bw: 60, ranges: [[60,"3月"],[120,"6月"],[250,"1年"],[0,"全部"]], r0: 120, hz: [5,20,60], hz0: 20, tblN: 60, yr: 240},
+  w: {u: "週", s: 5, l: 20, rc: 2, dk: 4, th: 2000, bw: 26, ranges: [[26,"半年"],[52,"1年"],[104,"2年"],[0,"全部"]], r0: 0, hz: [1,4,13], hz0: 4, tblN: 52, yr: 52},
 };
 const P = () => PAR[FREQ], RL = () => FREQ==="w" ? "20 週均線" : "月均線";
 // 日資料 → 週資料:每週取最後一個交易日;days 記下該週所有交易日(判斷結算週)
@@ -208,7 +209,7 @@ const QUAD = {
   "多多": ["bull","強勢多頭波段","籌碼共識最高，容易出現連續推升的主升段行情。"],
   "空多": ["mix","短線反彈或軋空","大外資可能只是現貨避險空單，小外資主導短多；可順勢偏多，但留意反彈力道是否衰竭。"],
   "多空": ["mix","多頭拉回整理","中期架構未壞，但短線獲利了結賣壓浮現；不宜追高，觀察回測支撐後的再轉折。"],
-  "空空": ["bear","弱勢空頭主跌","大小外資同步站在賣方，下殺風險最高，應嚴控多單曝險。"],
+  "空空": ["bear","弱勢空頭主跌","大小外資同步站在賣方。回測顯示單看此象限參考性有限，需搭配加權指數轉弱（雙重濾網空方確認）再提高看空權重。"],
 };
 const ma = (a, i, n, f) => { if(i < n-1) return null; let s=0; for(let k=i-n+1;k<=i;k++) s+=f(a[k]); return s/n; };
 function thirdWed(y, m){ const d = new Date(Date.UTC(y, m, 1)); const off = (3 - d.getUTCDay() + 7) % 7; return new Date(Date.UTC(y, m, 1 + off + 14)).toISOString().slice(0,10); }
@@ -229,6 +230,8 @@ function derive(raw){
     r.dIdx = p && r.twii!=null && p.twii!=null ? r.twii - p.twii : null;
     r.ma5 = ma(a,i,Q.s,x=>x.small); r.ma20 = ma(a,i,Q.l,x=>x.small); r.bigMa20 = ma(a,i,Q.l,x=>x.big);
     r.idxMa20 = i>=Q.l-1 && a.slice(i-Q.l+1,i+1).every(x=>x.twii!=null) ? ma(a,i,Q.l,x=>x.twii) : null;
+    r.idxMaY = i>=Q.yr-1 && a.slice(i-Q.yr+1,i+1).every(x=>x.twii!=null) ? ma(a,i,Q.yr,x=>x.twii) : null;
+    r.idxMaDown = p && p.idxMa20!=null && r.idxMa20!=null ? r.idxMa20 < p.idxMa20 : null;
     if(r.ma20!=null){ let s=0; for(let k=i-Q.l+1;k<=i;k++) s+=(a[k].small-r.ma20)**2; r.sd20 = Math.sqrt(s/Q.l); }
     r.slope5 = p && p.ma5!=null && r.ma5!=null ? r.ma5 - p.ma5 : null;
     // 背離
@@ -262,6 +265,8 @@ function judge(a){
     r.bigDir = rel ? (r.bigMa20==null ? 0 : r.big > r.bigMa20 ? 1 : -1) : (r.big > 0 ? 1 : -1);
     r.quad = r.smallDir && r.bigDir ? (r.bigDir>0?"多":"空") + (r.smallDir>0?"多":"空") : null;
     r.filter = r.above==null || r.idxMa20==null ? 0 : (r.above && r.twii > r.idxMa20) ? 1 : (!r.above && r.twii < r.idxMa20) ? -1 : 0;
+    // 看空分級:籌碼轉弱且指數也轉弱才算確認;只有籌碼轉弱(空空但指數未破 20 期線)為參考
+    r.bear = r.filter<0 && r.idxMaDown ? 2 : r.filter<0 ? 1 : r.quad==="空空" ? 0.5 : 0;
     r.boll = rel && r.sd20 ? (r.small > r.ma20 + 2*r.sd20 ? 1 : r.small < r.ma20 - 2*r.sd20 ? -1 : 0) : 0;
   });
 }
@@ -293,7 +298,8 @@ function panel(){
   $("quad").innerHTML = `<div></div><div class="h">小外資翻多 / 加碼多</div><div class="h">小外資翻空 / 減碼</div>
     <div class="rh">大外資<br>偏多</div>${cell("多多")}${cell("多空")}<div class="rh">大外資<br>偏空</div>${cell("空多")}${cell("空空")}`;
   const q = r.quad ? QUAD[r.quad] : null;
-  $("verdict").innerHTML = q ? `<div class="t ${q[0]==="bull"?"up":q[0]==="bear"?"down":""}">${q[1]}</div>${q[2]}${r.settle ? '<br><small style="color:var(--amber)">結算週，訊號降權</small>' : ""}` : `<div class="t">資料不足</div>`;
+  const bearNote = r.quad==="空空" && r.bear===0.5 ? `<br><small style="color:var(--amber)">雙重濾網尚未空方確認，看空權重宜低</small>` : r.bear>=1 ? `<br><small class="down">雙重濾網空方確認${r.bear===2 ? "，指數均線下彎" : ""}</small>` : "";
+  $("verdict").innerHTML = q ? `<div class="t ${q[0]==="bull"?"up":q[0]==="bear"?"down":""}">${q[1]}</div>${q[2]}${bearNote}${r.settle ? '<br><small style="color:var(--amber)">結算週，訊號降權</small>' : ""}` : `<div class="t">資料不足</div>`;
   // 訊號
   let lastCross = null; for(let i=ROWS.length-1;i>=0;i--) if(ROWS[i].cross){ lastCross = {i, r: ROWS[i]}; break; }
   const days = lastCross ? ROWS.length-1-lastCross.i : null;
@@ -305,6 +311,10 @@ function panel(){
   s.push([`5 ${U}均線`, `${r.ma5sig>0 ? '<span class="up">站上且上揚 → 短線翻多</span>' : r.ma5sig<0 ? '<span class="down">跌破且下彎 → 短線偏空</span>' : '<span class="flat">整理（位置與斜率不一致）</span>'}　<small>5${U}均 ${sgn(r.ma5)}，斜率 ${sgn(r.slope5)}</small>`]);
   s.push(["價量背離", lastDiv ? (lastDiv.div==="high" ? `<span style="color:var(--amber)">▼ 高檔背離</span>　<small>${lastDiv.d}：指數創 20 ${U}高，小外資卻減碼，留意拉回</small>` : `<span style="color:var(--amber)">▲ 低檔背離</span>　<small>${lastDiv.d}：指數創 20 ${U}低，小外資卻回補，留意止跌反彈</small>`) : `<small>近 10 ${U}無</small>`]);
   s.push(["雙重濾網", `${r.filter>0 ? '<span class="up">多方確認</span>' : r.filter<0 ? '<span class="down">空方確認</span>' : '<span style="color:var(--amber)">分歧</span>'}　<small>小外資${r.above?"在":"不在"}分界之上；加權 ${idxf(r.twii)} ${r.twii>r.idxMa20?"在":"在"} 20 ${U}線 ${idxf(r.idxMa20)} ${r.twii>r.idxMa20?"之上":"之下"}</small>`]);
+  s.push(["看空確認", r.bear===2 ? `<span class="down">強：空方確認＋指數均線下彎</span>　<small>小外資偏空、加權在 20 ${U}線之下且均線下彎</small>`
+    : r.bear===1 ? `<span class="down">中：空方確認</span>　<small>小外資偏空、加權在 20 ${U}線之下，均線尚未下彎</small>`
+    : r.bear===0.5 ? `<span style="color:var(--amber)">參考：僅籌碼偏空</span>　<small>空空象限但雙重濾網尚未空方確認，歷史參考性低</small>`
+    : `<small>無看空訊號</small>`]);
   if(rel) s.push(["布林通道", `${r.boll>0 ? '<span class="up">超出上軌（極端多）</span>' : r.boll<0 ? '<span class="down">跌破下軌（極端空）</span>' : '<span class="flat">通道內</span>'}　<small>${sgn(r.ma20 - 2*r.sd20)} ～ ${sgn(r.ma20 + 2*r.sd20)}</small>`]);
   $("sigs").innerHTML = s.map(([n,v])=>`<div class="sig"><div class="n">${n}</div><div>${v}</div></div>`).join("");
 }
@@ -404,25 +414,33 @@ function backtest(){
     ["價量背離", "▼ 高檔背離", -1, r=>r.div==="high"],
     ["雙重濾網", "多方確認", 1, r=>r.filter>0],
     ["雙重濾網", "空方確認", -1, r=>r.filter<0],
+    ["看空強化", "空方確認＋指數 20 期均線下彎", -1, r=>r.bear===2],
+    ["看空強化", "小外資轉空＋指數 20 期均線下彎", -1, r=>r.smallDir<0 && r.idxMa20!=null && r.twii<r.idxMa20 && r.idxMaDown],
+    ["看空強化", "空方確認＋指數跌破年線", -1, r=>r.filter<0 && r.idxMaY!=null && r.twii<r.idxMaY],
+    ["看空強化", "空空但濾網未確認（僅籌碼）", -1, r=>r.bear===0.5],
     ...(rel ? [["布林通道", "跌破下軌（預期反彈）", 1, r=>r.boll<0], ["布林通道", "超出上軌（預期拉回）", -1, r=>r.boll>0]] : []),
   ];
   const pc = v => v==null ? "-" : (v*100).toFixed(0) + "%", pr = v => v==null ? "-" : (v>0?"+":"") + (v*100).toFixed(1) + "%";
   const rows = defs.map(([g, name, dir, f])=>{
     const xs = a.map((r,i)=>f(r) ? fwd(i) : null).filter(v=>v!=null), k = xs.length;
     const hit = k ? xs.filter(v=>dir>0 ? v>0 : v<0).length/k : null, base = dir>0 ? upBase : 1-upBase;
-    return {g, name, dir, k, hit, avg: k ? xs.reduce((x,y)=>x+y,0)/k : null, edge: hit==null ? null : hit-base};
+    const rel2 = k ? xs.filter(v=>dir>0 ? v>avgBase : v<avgBase).length/k : null;
+    return {g, name, dir, k, hit, rel2, avg: k ? xs.reduce((x,y)=>x+y,0)/k : null, edge: hit==null ? null : hit-base};
   });
   // 象限策略:多多、空多持有,多空、空空空手(收盤判讀、下一期持有,不計成本)
   let eq = 1, bh = 1, inMkt = 0, m = 0;
   for(let i=0;i+1<n;i++){ const r = a[i], x = a[i+1]; if(r.twii==null || x.twii==null || !r.quad) continue; const ret = x.twii/r.twii-1; bh *= 1+ret; m++; if(r.quad[1]==="多"){ eq *= 1+ret; inMkt++; } }
+  let eq2 = 1, in2 = 0; // 濾網策略:空方確認時空手,其餘持有
+  for(let i=0;i+1<n;i++){ const r = a[i], x = a[i+1]; if(r.twii==null || x.twii==null || !r.quad) continue; if(r.filter>=0){ eq2 *= x.twii/r.twii; in2++; } }
+  const relBase = all.filter(v=>v>avgBase).length/all.length;
   const st = a.findIndex(r=>r.quad), first = a[st] || a[0], lastR = a[n-1];
   $("btRange").textContent = `（${first.d} ～ ${lastR.d}，${FREQ==="w" ? "週線" : "日線"}，判讀基準：${rel ? RL() : "零軸"}）`;
-  $("bt").innerHTML = `<thead><tr><th>訊號</th><th>預期方向</th><th>次數</th><th>準確率</th><th>相較基準</th><th>${h} ${U}後平均漲跌</th></tr></thead><tbody>
-    <tr style="background:rgba(77,163,255,.06)"><td><b>基準</b>　<small style="color:var(--muted)">所有${FREQ==="w" ? "週" : "交易日"}</small></td><td>上漲</td><td>${all.length}</td><td>${pc(upBase)}</td><td>-</td><td class="${cls(avgBase)}">${pr(avgBase)}</td></tr>` +
+  $("bt").innerHTML = `<thead><tr><th>訊號</th><th>預期方向</th><th>次數</th><th>準確率</th><th>相較基準</th><th>優於平均</th><th>${h} ${U}後平均漲跌</th></tr></thead><tbody>
+    <tr style="background:rgba(77,163,255,.06)"><td><b>基準</b>　<small style="color:var(--muted)">所有${FREQ==="w" ? "週" : "交易日"}</small></td><td>上漲</td><td>${all.length}</td><td>${pc(upBase)}</td><td>-</td><td>${pc(relBase)}</td><td class="${cls(avgBase)}">${pr(avgBase)}</td></tr>` +
     rows.map(r=>{ const thin = r.k < 10; return `<tr${thin ? ' style="opacity:.55"' : ""}><td><small style="color:var(--muted)">${r.g}</small>　${r.name}</td><td class="${r.dir>0?"up":"down"}">${r.dir>0?"上漲":"下跌"}</td><td>${r.k}${thin && r.k ? " <small>樣本少</small>" : ""}</td>
-      <td class="hl">${pc(r.hit)}</td><td class="${r.edge==null ? "flat" : r.edge>0.02 ? "up" : r.edge<-0.02 ? "down" : "flat"}">${r.edge==null ? "-" : (r.edge>0?"+":"") + (r.edge*100).toFixed(0) + " 個百分點"}</td><td class="${cls(r.avg)}">${pr(r.avg)}</td></tr>`; }).join("") + `</tbody>`;
-  $("btNote").innerHTML = `<p><b>準確率</b>＝訊號出現後 ${h} ${U}，加權指數的漲跌方向與預期相同的比例；<b>相較基準</b>＝準確率減去不看訊號時同方向的比例（基準上漲 ${pc(upBase)}、下跌 ${pc(1-upBase)}），正值代表訊號有參考價值。象限與濾網只要成立就每${U}計一次，穿越與背離只計發生當${U}。次數少於 10 次的列以淡色標示，參考性有限。</p>
-    <p style="margin-top:6px"><b>象限策略</b>（多多、空多時持有加權指數，多空、空空時空手，依收盤判讀、下一${U}持有，不計交易成本）：累積報酬 <b class="${cls(eq-1)}">${pr(eq-1)}</b>，持有比率 ${m ? pc(inMkt/m) : "-"}；同期買進持有 <b class="${cls(bh-1)}">${pr(bh-1)}</b>。</p>
+      <td class="hl">${pc(r.hit)}</td><td class="${r.edge==null ? "flat" : r.edge>0.02 ? "up" : r.edge<-0.02 ? "down" : "flat"}">${r.edge==null ? "-" : (r.edge>0?"+":"") + (r.edge*100).toFixed(0) + " 個百分點"}</td><td>${pc(r.rel2)}</td><td class="${cls(r.avg)}">${pr(r.avg)}</td></tr>`; }).join("") + `</tbody>`;
+  $("btNote").innerHTML = `<p><b>準確率</b>＝訊號出現後 ${h} ${U}，加權指數的漲跌方向與預期相同的比例；<b>相較基準</b>＝準確率減去不看訊號時同方向的比例（基準上漲 ${pc(upBase)}、下跌 ${pc(1-upBase)}），正值代表訊號有參考價值。<b>優於平均</b>＝看多訊號後報酬高於同期平均（看空訊號為低於平均）的比例，平均為 ${pr(avgBase)}；多頭期間指數多數時間上漲，看空訊號以此衡量較為公平，基準約 ${pc(relBase)}（看空訊號對照 ${pc(1-relBase)}）。象限與濾網只要成立就每${U}計一次，穿越與背離只計發生當${U}。次數少於 10 次的列以淡色標示，參考性有限。</p>
+    <p style="margin-top:6px"><b>象限策略</b>（多多、空多時持有加權指數，多空、空空時空手，依收盤判讀、下一${U}持有，不計交易成本）：累積報酬 <b class="${cls(eq-1)}">${pr(eq-1)}</b>，持有比率 ${m ? pc(inMkt/m) : "-"}；同期買進持有 <b class="${cls(bh-1)}">${pr(bh-1)}</b>。<b>濾網策略</b>（只在雙重濾網空方確認時空手，其餘持有）：累積報酬 <b class="${cls(eq2-1)}">${pr(eq2-1)}</b>，持有比率 ${m ? pc(in2/m) : "-"}。</p>
     <p style="margin-top:6px">資料期間約 ${((Date.parse(lastR.d)-Date.parse(first.d))/31557600000).toFixed(1)} 年，樣本有限；「自動」基準依最近 ${Q.bw} ${U}的零軸偏移決定，套用在整段歷史，回測結果僅供參考，歷史經驗不代表未來走勢。</p>`;
 }
 function setFreq(){
