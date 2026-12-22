@@ -1158,6 +1158,32 @@ def universe_prev(mkt):
     return [(t["symbol"], t["name"]) for t in (r.json()["tickers"] if r is not None else []) if t.get("mkt") == mkt]
 
 
+_NOT_STOCK = re.compile(r"\b(warrants?|rights?|units?)\b|preferred|notes? due|debenture|%", re.I)   # 要整個字,否則 UnitedHealth、UPS、Unity 會被誤刪
+
+
+def universe_yahoo():
+    """美股清單的備援:Yahoo 篩選器,條件同樣是三大交易所、市值 US_MIN_CAP 以上。回傳 [(代碼, 名稱, 市值)]。"""
+    import yfinance as yf
+    Q, got = yf.EquityQuery, []
+    q = Q("and", [Q("eq", ["region", "us"]), Q("gte", ["intradaymarketcap", US_MIN_CAP]),
+                  Q("is-in", ["exchange", "NMS", "NGM", "NCM", "NYQ", "ASE"])])
+    try:
+        while len(got) < 9000:
+            page = yf.screen(q, size=250, offset=len(got), sortField="intradaymarketcap", sortAsc=False).get("quotes") or []
+            got += page
+            if len(page) < 250:
+                break
+    except Exception as e:  # noqa: BLE001
+        print(f"::warning::Yahoo 篩選器失敗:{str(e)[:120]}", flush=True)
+    out = []
+    for x in got:
+        s, n, cap = x.get("symbol") or "", x.get("longName") or x.get("shortName") or "", num(x.get("marketCap")) or 0
+        if (cap >= US_MIN_CAP and re.fullmatch(r"[A-Z][A-Z0-9-]{0,6}", s) and not re.search(r"-P[A-Z]?$", s)   # -PA、-PB 是特別股
+                and not _NOT_STOCK.search(f"{n} {x.get('shortName') or ''}")):
+            out.append((s, _SUFFIX.sub("", n).strip(" ,") or s, cap))
+    return out
+
+
 def universe_us():
     out, seen, miss = [], set(), False
     for ex in ("nasdaq", "nyse", "amex"):
@@ -1175,15 +1201,19 @@ def universe_us():
             except ValueError:
                 cap = 0
             if (cap >= US_MIN_CAP and re.fullmatch(r"[A-Z][A-Z0-9-]{0,6}", s) and s not in seen
-                    and not re.search(r"\b(warrants?|rights?|units?)\b|preferred|notes? due|debenture|%", n, re.I)):   # 要整個字,否則 UnitedHealth、UPS、Unity 會被誤刪
+                    and not _NOT_STOCK.search(n)):
                 seen.add(s)
                 out.append((s, _SUFFIX.sub("", _SUFFIX.sub("", n)).strip(" ,") or s, cap))
         print(f"[stock] 美股 {ex} 市值 ≥ {US_MIN_CAP / 1e9:.0f}B 共 {len(out) - n0} 檔", flush=True)
+    if miss:   # Nasdaq 逾時或擋掉:改用 Yahoo 篩選器
+        yh = [x for x in universe_yahoo() if x[0] not in seen]
+        seen.update(x[0] for x in yh)
+        out += yh
     out.sort(key=lambda x: -x[2])
     out = [(s, n) for s, n, _ in out]
-    if miss:   # Nasdaq 逾時或擋掉:補上網站上一版的美股清單,不要整批停更
+    if miss:   # 再補上網站上一版有、這次兩邊都沒有的標的,不要停更
         prev = [x for x in universe_prev("美股") if x[0] not in seen]
-        print(f"::warning::Nasdaq 清單不完整,補上網站上一版的美股 {len(prev)} 檔", flush=True)
+        print(f"::warning::Nasdaq 清單不完整,改用 Yahoo 篩選器 {len(yh)} 檔,並補上網站上一版的美股 {len(prev)} 檔", flush=True)
         out += prev
     return out
 
@@ -1232,7 +1262,7 @@ def _one(s, names, dumps):
                 print("DUMP_BEGIN" + json.dumps(d, ensure_ascii=False, default=str) + "DUMP_END", flush=True)
             return f"財報 {len(d['annual'])} 年、新聞 {len(d['news'])}、{time.time() - t0:.0f}s"
         except Exception as e:  # noqa: BLE001
-            if attempt == 0 and re.search(r"Too Many|429|rate|timed out|Connection", str(e), re.I):
+            if attempt == 0 and re.search(r"Too Many|429|rate|timed out|Connection|locked", str(e), re.I):
                 time.sleep(30)
                 continue
             raise
@@ -1242,6 +1272,11 @@ def run_list(todo, names, dumps=()):
     global TRIPPED
     from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
     ok, fail, hung = [], [], 0
+    try:   # yfinance 的快取資料庫第一次開啟時,多條執行緒同時搶會 database is locked,每份排最前面的大型股就抓不到;先在這裡開好
+        import yfinance as yf
+        yf.Ticker("SPY").history(period="5d")
+    except Exception as e:  # noqa: BLE001
+        print(f"  yfinance 快取初始化失敗:{str(e)[:120]}", flush=True)
     TVDATA.update(tv_batch([s for s in todo if s not in TVDATA]))
     t0 = time.time()
     pool = ThreadPoolExecutor(WORKERS + 8)

@@ -42,7 +42,7 @@
 - 年度 EPS 預估:`fetch_stock.py` 以 TradingView 公開頁面使用的 websocket(`earnings_fy_h`,免金鑰)批次抓每檔近 10 個會計年度的實際與預估 EPS,存在 `tv` 欄位;抓不到時改用 Yahoo 的預估。此為非官方介面,格式可能變動。
 - 法說會展望:最近一季財報公布後 7～60 天內,用 Google 新聞搜尋標題有公司名稱、展望字眼(財測、指引、上看、guidance、outlook)與數字的報導,排除分析師、目標價與股價漲跌類標題,挑兩則存在 `guide` 欄位;同一季沿用上一版,每台機器每次最多新搜 `GUIDE_NEWS_MAX`(預設 150)檔。只用標題,沒有法說會全文。
 - 關鍵轉折新聞:找出近一年三段最大波段的轉折點,用 Google 新聞 RSS 搜尋轉折點前 3 天到後 10 天、標題有公司名稱的新聞(英文標題自動翻成中文),存在 `turns` 欄位。轉折點沒變的沿用網站上一版(`SITE` 環境變數)的結果,每台機器每次最多新搜尋 `TURN_NEWS_MAX`(預設 150)個轉折點。
-- `stock.yml`:台灣 15:50 抓台股、05:50 抓美股。`plan` 排清單(Nasdaq screener、證交所、櫃買中心)→ 20 台機器平行抓(`--shard i/20`)→ `merge` 重算同業、寫 `index.json`,存 cache 後觸發網站發布。抓失敗的保留上一版。Nasdaq screener 抓不到時,美股清單改用網站上一版的標的,價格照樣更新。
+- `stock.yml`:台灣 15:50 抓台股、05:50 抓美股。`plan` 排清單(Nasdaq screener、證交所、櫃買中心)→ 20 台機器平行抓(`--shard i/20`)→ `merge` 重算同業、寫 `index.json`,存 cache 後觸發網站發布。抓失敗的保留上一版。Nasdaq screener 抓不到時,美股清單改用 Yahoo 篩選器(同樣是市值 10 億美元以上),再補上網站上一版有的標的。
 - 手動:Actions → 個股分析資料 → Run workflow,`market` 填 all / us / tw;`add` 新增清單外的代碼(網頁搜尋不到時也可按「＋ 新增並抓資料」,需要 SN 頁面設定過的 GitHub 權杖)。
 - `tickers.csv` 是自選清單:一定會抓,並可指定中文名、自訂同業與族群。
 - 籌碼結構:抓價量時順便算好存在每檔的 `chip` 欄位;強勢分數要全市場一起排,在 `--merge` 時計算,寫進 `index.json` 的 `chip` 陣列(順序見 `CHIP_COLS`,網頁的 `CHIP_K` 要一致)。
