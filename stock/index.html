@@ -178,6 +178,20 @@
   .levels li.now{color:var(--gold2);font-weight:700}
   .lg{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px}
 
+  /* 趨勢階段 */
+  .mk.up{border-color:rgba(8,153,129,.55);color:var(--up);cursor:pointer} .mk.down{border-color:rgba(242,54,69,.55);color:var(--down);cursor:pointer}
+  #trend{margin:22px 0 14px}
+  #trend .tg2{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:14px 30px;align-items:center}
+  @media (max-width:1100px){ #trend .tg2{grid-template-columns:1fr} }
+  #trend .st{display:flex;align-items:baseline;gap:6px 14px;flex-wrap:wrap;margin-bottom:12px}
+  #trend .st b{font-size:25px;font-weight:900;line-height:1.2} #trend .st>span{font-size:14.5px;color:var(--text)}
+  #trend .five{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border:1px solid var(--rule);border-radius:8px;overflow:hidden}
+  #trend .five div{padding:8px 10px;border-right:1px solid var(--rule);border-top:3px solid var(--rule)} #trend .five div:last-child{border-right:none}
+  #trend .five div.p{border-top-color:var(--up)} #trend .five div.n{border-top-color:var(--down)}
+  #trend .five span{display:block;font-size:12px;color:var(--mute)} #trend .five b{font-size:17px}
+  @media (max-width:640px){ #trend .five{grid-template-columns:1fr 1fr} #trend .five div{border-right:none} }
+  .lg .rb{display:inline-block;width:16px;height:5px;border-radius:2px;vertical-align:middle;margin-right:5px}
+
   /* 基本面 */
   .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0;border-top:1px solid var(--rule);border-left:1px solid var(--rule);margin-bottom:22px}
   .kpi{border-right:1px solid var(--rule);border-bottom:1px solid var(--rule);padding:12px 14px}
@@ -220,7 +234,7 @@
 <main id="main" class="hide">
   <section class="hero">
     <div>
-      <div class="tick"><span class="code" id="hCode"></span><span class="mk" id="hMkt"></span></div>
+      <div class="tick"><span class="code" id="hCode"></span><span class="mk" id="hMkt"></span><span class="mk hide" id="hTrend"></span></div>
       <div class="names" id="hName"></div>
       <div class="pxRow" id="hPx"></div>
       <div class="facts" id="hFacts"></div>
@@ -287,10 +301,11 @@
       <span class="r"><div class="seg" id="range"><button data-n="63">3M</button><button data-n="126">6M</button><button data-n="252" class="on">1Y</button><button data-n="504">2Y</button></div><div id="chartSub" style="margin-top:6px"></div></span></div>
     <div class="wide">
       <div><div id="chart"><div class="tip" id="tip"></div></div>
-        <div class="lg" style="margin-top:8px"><span style="color:var(--amber)">━ 月線 MA20</span><span style="color:var(--blue2)">━ 季線 MA60</span><span style="color:var(--purple)" id="lgYear">━ 年線</span><span class="gold">▭ 價量密集區</span></div></div>
+        <div class="lg" style="margin-top:8px"><span style="color:var(--amber)">━ 月線 MA20</span><span style="color:var(--blue2)">━ 季線 MA60</span><span style="color:var(--purple)" id="lgYear">━ 年線</span><span class="gold">▭ 價量密集區</span><span><i class="rb" style="background:var(--up)"></i>多方階段</span><span><i class="rb" style="background:var(--down)"></i>空方階段</span></div></div>
       <div class="card"><h4>支撐與壓力</h4><ul class="levels" id="levels"></ul>
         <div class="note" style="margin-top:10px">價量區間依畫面區間的成交量分布自動計算（每根 K 棒成交量平均攤在當日高低價之間），只描述圖形上的成交密集區，不構成買賣建議。</div></div>
     </div>
+    <div class="card" id="trend"></div>
   </section>
 
   <section class="sec" id="s4">
@@ -331,6 +346,7 @@
     <div class="seg" id="fMkt"><button data-m="all" class="on">全部</button><button data-m="美股">美股</button><button data-m="台股">台股</button><button data-m="watch">自選</button></div>
     <select id="fGrp"></select>
     <select id="fPos"><option value="">位階：全部</option><option value="低於">低於族群區間</option><option value="區間內">族群區間內</option><option value="高於">高於族群區間</option></select>
+    <select id="fTr"><option value="">趨勢：全部</option><option value="1">多方</option><option value="0">空方</option><option value="u">近 5 日轉多</option><option value="d">近 5 日轉空</option></select>
     <input id="fQ" placeholder="篩選名稱或產業" style="width:200px">
   </div>
   <div class="scroll"><table id="screen"></table></div>
@@ -438,6 +454,7 @@ function prep(d){
   d.ma20 = sma(c,20); d.ma60 = sma(c,60); d.yearN = d.mkt==="台股" ? 240 : 200; d.maY = sma(c, d.yearN);
   d.last = d.ohlcv[d.ohlcv.length-1]; d.price = d.last[4];
   d.prev = d.ohlcv.length>1 ? d.ohlcv[d.ohlcv.length-2][4] : null;
+  d.done = barDone(d); d.trend = trendOf(d);
   d.unit = CCY[d.ccy] || d.ccy;
   const q4 = d.quarterly.slice(-4);
   d.ttm = q4.length===4 ? {rev: q4.reduce((s,x)=>s+(x.rev||0),0), opi: q4.every(x=>x.opi!=null) ? q4.reduce((s,x)=>s+x.opi,0) : null,
@@ -461,6 +478,51 @@ function prep(d){
   const E = d.quote.mcap || 0, Dt = Math.max(0, d.bs?.debt || 0), kd = (rf + 0.02)*(1 - (tw ? 0.2 : 0.21));
   d.wacc = clamp(E+Dt>0 ? d.coe*E/(E+Dt) + kd*Dt/(E+Dt) : d.coe, 0.06, 0.14);
   d.ys0 = null;
+}
+// ---------- 趨勢階段:直接用已載入的收盤價計算,不另外抓資料(與 fetch_stock.py 的 bar_done / trend_state 相同)
+// 五項全部為正轉多、全部為負轉空,其餘沿用前一天;盤中抓到、還沒走完的 K 棒不列入
+const TREND_K = ["股價對月線", "月線方向", "股價對季線", "月線對季線", "季線方向"], TREND_COST = 0.003;
+function barDone(d){ const D0 = d.ohlcv[d.ohlcv.length-1][0]; return String(d.updated||"") >= (d.mkt==="台股" ? `${day(D0)} 13:35` : `${day(D0+1)} 05:00`); }
+function trendOf(d){
+  const c = d.ohlcv.map(r=>r[4]), a = d.ma20, b = d.ma60, end = c.length - (d.done ? 1 : 2), S = new Array(c.length).fill(null), flips = [];
+  let s = null, from = null, v = null;
+  for(let i=60;i<=end;i++){
+    if(!(a[i-1]>0 && b[i-1]>0 && a[i]>0 && b[i]>0)) continue;
+    v = [c[i]/a[i]-1, a[i]/a[i-1]-1, c[i]/b[i]-1, a[i]/b[i]-1, b[i]/b[i-1]-1];
+    const t = v.every(x=>x>1e-9) ? 1 : v.every(x=>x<-1e-9) ? 0 : s;
+    if(t!==s){ if(s==null) from = i; else flips.push({i, s:t}); s = t; }
+    S[i] = s;
+  }
+  if(s==null) return null;
+  const last = flips[flips.length-1], since = last ? last.i : from;
+  // 照訊號進出:隔日收盤成交、單邊成本 0.3%、不含股利;買進持有同一天起算
+  let e = 1, h = 1, pe = 1, ph = 1, md = 0, mh = 0, pos = 0;
+  for(let i=from+2;i<=end;i++){
+    const r = c[i]/c[i-1], q = S[i-2];
+    if(q!==pos){ e *= 1-TREND_COST; pos = q; }
+    if(pos) e *= r; h *= r;
+    pe = Math.max(pe, e); ph = Math.max(ph, h); md = Math.min(md, e/pe-1); mh = Math.min(mh, h/ph-1);
+  }
+  return {s, S, flips, since, known: !!last, days: end-since+1, end, v, chg: c[end]/c[since]-1,
+          bt: end-from >= 250 ? {a: d.ohlcv[from+1][0], n: flips.length, e: e-1, h: h-1, md, mh} : null};
+}
+const md2 = d => { const t = day(d); return `${+t.slice(5,7)}/${+t.slice(8,10)}`; };
+const ymd = d => day(d).slice(0,4)===day(D.last[0]).slice(0,4) ? md2(d) : `${day(d).slice(0,4)}/${md2(d)}`;
+const trendName = T => T.s ? "多方" : "空方";
+const trendFrom = T => T.known ? `${ymd(D.ohlcv[T.since][0])} 轉${T.s ? "多" : "空"}` : `${ymd(D.ohlcv[T.since][0])} 以前已是${trendName(T)}`;
+function trendView(){
+  const T = D.trend, el = $("trend"), pill = $("hTrend");
+  pill.classList.toggle("hide", !T);
+  if(!T){ el.innerHTML = `<h4>趨勢階段</h4><div class="note">上市交易日不足，無法判定。</div>`; return; }
+  pill.className = `mk ${T.s ? "up" : "down"}`; pill.textContent = `趨勢${trendName(T)} · 第 ${T.days} 日`; pill.onclick = () => el.scrollIntoView({behavior:"smooth", block:"center"});
+  const p = T.v.filter(x=>x>1e-9).length, n = T.v.filter(x=>x<-1e-9).length, B = T.bt;
+  const lag = INDEX ? (Date.parse(INDEX.updated.slice(0,10)) - Date.parse(String(D.updated).slice(0,10)))/864e5 : 0;
+  el.innerHTML = `<h4>趨勢階段 <small>月線與季線；以 ${ymd(D.ohlcv[T.end][0])} 收盤計${lag>4 ? `，<span class="down">這檔價格尚未更新到最新交易日</span>` : ""}</small></h4>
+    <div class="tg2"><div><div class="st"><b class="${T.s ? "up" : "down"}">${trendName(T)}</b><span>${trendFrom(T)}，第 ${T.days} 個交易日，期間股價 <span class="${sg(T.chg)}">${sp(T.chg,1)}</span></span></div>
+    <div class="five">${T.v.map((x,i)=>`<div class="${x>1e-9 ? "p" : x<-1e-9 ? "n" : ""}"><span>${TREND_K[i]}</span><b class="${sg(x)}">${sp(x, i===1 || i===4 ? 2 : 1)}</b></div>`).join("")}</div></div>
+    <div class="note"><p>五項全部為正轉多，全部為負轉空，其餘沿用前一階段；目前 ${p} 正 ${n} 負。方向為均線較前一日的變化。</p>
+    ${B ? `<p>${day(B.a).slice(0,4)}/${+day(B.a).slice(5,7)} 以來照訊號進出 <b class="${sg(B.e)}">${sp(B.e)}</b>（最大回落 ${pc(B.md,0)}），買進持有 <b class="${sg(B.h)}">${sp(B.h)}</b>（最大回落 ${pc(B.mh,0)}），共轉換 ${B.n} 次。隔日收盤成交、單邊成本 0.3%、不含股利。</p>` : ""}
+    <p>長期回測：照訊號進出多半輸給買進持有，美股市值前百大只有 8／97 檔勝出、台股 16／99 檔（1997～2026/12）。這裡用來描述趨勢位置，不作為買賣訊號。</p></div></div>`;
 }
 // FY 年度表(實際 / 共識預估 / 推估)
 function estYears(d, g3in){
@@ -753,8 +815,16 @@ function chartSVG(d, n, theme="page", W=1000, H=540){
   const yP = Y(d.price);
   o.push(`<line x1="${L}" x2="${W-R}" y1="${yP}" y2="${yP}" stroke="${T.px}" stroke-dasharray="3,3"/><rect x="${W-R}" y="${yP-9}" width="${R-2}" height="18" rx="2" fill="${T.px}"/><text x="${W-R+5}" y="${yP+4}" font-size="${fs+0.5}" font-weight="700" fill="${T.pxT}">${px(d.price)}</text>`);
   o.push(`<line x1="${L}" x2="${W-R}" y1="${ph}" y2="${ph}" stroke="${T.grid}"/>`);
+  if(d.trend) o.push(trendBar(d, s, m, X, pw/m, ph+1, 6, T.up, T.dn));
   o.push(`<line id="cx" x1="0" x2="0" y1="${Tp}" y2="${v1}" stroke="${T.text}" stroke-dasharray="3,3" visibility="hidden"/><rect id="hit" x="${L}" y="${Tp}" width="${pw}" height="${v1-Tp}" fill="transparent"/></svg>`);
   return {svg: o.join(""), rows, Z, X, m, L, pw};
+}
+// 趨勢階段色條:每段連續的多方 / 空方畫成一條
+function trendBar(d, s, m, X, w, y, h, cu, cd){
+  const S = d.trend.S, o = [];
+  for(let i=0, k; i<m; i=k){ k = i+1; while(k<m && S[s+k]===S[s+i]) k++;
+    if(S[s+i]!=null) o.push(`<rect x="${(X(i)-w/2).toFixed(1)}" y="${y}" width="${(w*(k-i)).toFixed(1)}" height="${h}" fill="${S[s+i] ? cu : cd}"/>`); }
+  return o.join("");
 }
 function drawChart(){
   const c = chartSVG(D, RANGE), box = $("chart");
@@ -767,7 +837,7 @@ function drawChart(){
     const p = pt.matrixTransform(svg.getScreenCTM().inverse()); const i = clamp(Math.floor((p.x-c.L)/c.pw*c.m), 0, c.m-1), r = c.rows[i], k = D.ohlcv.length - c.m + i;
     cx.setAttribute("x1", c.X(i)); cx.setAttribute("x2", c.X(i)); cx.setAttribute("visibility","visible");
     const pv = D.ohlcv[k-1], ch = pv ? r[4]/pv[4]-1 : null;
-    tip.innerHTML = `<b>${day(r[0])}</b><br>開 ${px(r[1])}　高 ${px(r[2])}<br>低 ${px(r[3])}　收 <b class="${sg(ch)}">${px(r[4])}</b> <span class="${sg(ch)}">${ch==null?"":pc(ch,2)}</span><br>量 ${fx(r[5],0)}<br><span style="color:#ff9800">月線 ${px(D.ma20[k])}</span>　<span style="color:#6d95ff">季線 ${px(D.ma60[k])}</span><br><span style="color:#ab47bc">年線 ${px(D.maY[k])}</span>`;
+    tip.innerHTML = `<b>${day(r[0])}</b><br>開 ${px(r[1])}　高 ${px(r[2])}<br>低 ${px(r[3])}　收 <b class="${sg(ch)}">${px(r[4])}</b> <span class="${sg(ch)}">${ch==null?"":pc(ch,2)}</span><br>量 ${fx(r[5],0)}<br><span style="color:#ff9800">月線 ${px(D.ma20[k])}</span>　<span style="color:#6d95ff">季線 ${px(D.ma60[k])}</span><br><span style="color:#ab47bc">年線 ${px(D.maY[k])}</span>${D.trend && D.trend.S[k]!=null ? `　<span class="${D.trend.S[k] ? "up" : "down"}">${D.trend.S[k] ? "多方" : "空方"}階段</span>` : ""}`;
     const bx = box.getBoundingClientRect(), x = e.clientX-bx.left, y = e.clientY-bx.top; tip.style.display="block";
     tip.style.left = (x > bx.width/2 ? x-tip.offsetWidth-12 : x+12)+"px"; tip.style.top = Math.max(0, y-tip.offsetHeight/2)+"px"; };
   svg.addEventListener("mousemove", mv); svg.addEventListener("touchmove", mv, {passive:true});
@@ -1129,26 +1199,28 @@ function hero(){
   const d = D, q = d.quote, ch = d.prev ? d.price/d.prev-1 : null;
   $("hCode").textContent = d.code; $("hMkt").textContent = `${d.mkt} · ${d.ccy}`;
   $("hName").innerHTML = `${esc(d.name)}${d.nameEn && d.nameEn!==d.name ? `<small>${esc(d.nameEn)}</small>` : ""}`;
-  $("hPx").innerHTML = `<span class="p">${px(d.price)}</span><span class="c ${sg(ch)}">${ch==null?"":(ch>0?"+":"")+px(d.price-d.prev)+"（"+pc(ch,2)+"）"}</span><span class="u">${esc(day(d.last[0]))} 收盤 · 資料更新 ${esc(d.updated)}</span>`;
+  $("hPx").innerHTML = `<span class="p">${px(d.price)}</span><span class="c ${sg(ch)}">${ch==null?"":(ch>0?"+":"")+px(d.price-d.prev)+"（"+pc(ch,2)+"）"}</span><span class="u">${esc(day(d.last[0]))} ${d.done ? "收盤" : "盤中"} · 資料更新 ${esc(d.updated)}</span>`;
   const f = (k,v) => `<div><div class="k">${k}</div><div class="v">${v}</div></div>`;
   $("hFacts").innerHTML = f("市值", `${yi(q.mcap)} 億`) + f("前瞻本益比", RES.pe.cur ? fx(RES.pe.cur,1)+"x" : "-") + f("營收年增", `<span class="${sg(q.revg)}">${pc(q.revg)}</span>`) + f("ROE", pc(q.roe)) +
     f("營業利益率", pc(q.opm)) + f("族群", esc(GROUPS[d.group]?.s || "-")) + f("產業", esc(d.industry.name||"-")) + f("Beta", q.beta!=null ? fx(q.beta,2) : "-");
 }
-function renderAll(){ RES = null; renderForm(); calc(); renderForm(); hero(); drawChart(); groupTable(); fundamentals(); industryView(); newsView(); chipView(); gauges(); }
+function renderAll(){ RES = null; renderForm(); calc(); renderForm(); hero(); drawChart(); trendView(); groupTable(); fundamentals(); industryView(); newsView(); chipView(); gauges(); }
 
 // ------------------------------------------------------------------ 全市場篩選
 function screen(){
   if(!INDEX) return;
-  const cols = [["code","代碼"],["name","名稱"],["price","價格"],["chg","漲跌"],["mcapUsd","市值(億美元)"],["fpe1","前瞻P/E"],["fair","族群區間"],["pos","位階"],["evEbit","EV/EBIT"],["disc","相對同業"],["upside","目標價空間"],["buyPct","買進比重"],["industry","產業"]];
-  const G = $("fGrp").value, P = $("fPos").value, Q = $("fQ").value.trim().toUpperCase();
+  const cols = [["code","代碼"],["name","名稱"],["price","價格"],["chg","漲跌"],["mcapUsd","市值(億美元)"],["fpe1","前瞻P/E"],["fair","族群區間"],["pos","位階"],["trK","趨勢"],["evEbit","EV/EBIT"],["disc","相對同業"],["upside","目標價空間"],["buyPct","買進比重"],["industry","產業"]];
+  const G = $("fGrp").value, P = $("fPos").value, R = $("fTr").value, Q = $("fQ").value.trim().toUpperCase();
   let rows = INDEX.tickers.filter(t=>(FMKT==="all" || (FMKT==="watch" ? t.watch : t.mkt===FMKT)) && (!G || t.group===G) && (!P || t.pos===P) &&
+    (!R || (R==="u" ? t.tr===1 && t.trD<=5 : R==="d" ? t.tr===0 && t.trD<=5 : t.tr===+R)) &&
     (!Q || (t.code+" "+(t.name||"")+" "+(t.nameEn||"")+" "+(t.industry||"")).toUpperCase().includes(Q)));
-  rows = rows.map(t=>({...t, disc: t.evEbit && t.peerEvEbit ? t.evEbit/t.peerEvEbit-1 : null, fair: t.fpe1 && t.fairLo ? t.fpe1/((t.fairLo+t.fairHi)/2)-1 : null}));
+  rows = rows.map(t=>({...t, trK: t.tr==null ? null : (t.tr ? 1 : -1)*(1e4 - t.trD), disc: t.evEbit && t.peerEvEbit ? t.evEbit/t.peerEvEbit-1 : null, fair: t.fpe1 && t.fairLo ? t.fpe1/((t.fairLo+t.fairHi)/2)-1 : null}));
   rows.sort((a,b)=>{ const x=a[SORT.k], y=b[SORT.k]; if(x==null) return 1; if(y==null) return -1; return (x>y?1:x<y?-1:0)*SORT.d; });
   $("scrN").textContent = `${rows.length.toLocaleString()} 檔符合`;
   $("screen").innerHTML = `<thead><tr>${cols.map(([k,t])=>`<th data-k="${k}">${t}${SORT.k===k?(SORT.d>0?" ▲":" ▼"):""}</th>`).join("")}</tr></thead><tbody>` +
     rows.slice(0, SHOW).map(r=>`<tr data-c="${esc(r.code)}"><td><b style="color:var(--hi)">${esc(r.code)}</b></td><td class="nm">${esc(r.name)}</td><td>${px(r.price)}</td><td class="${sg(r.chg)}">${pc(r.chg,2)}</td><td>${r.mcapUsd ? fx(r.mcapUsd/1e8,0) : "-"}</td>
       <td><b>${r.fpe1?fx(r.fpe1,1):"-"}</b></td><td>${r.fairLo!=null?r.fairLo+"–"+r.fairHi:"-"}</td><td class="${r.pos==="低於"?"up":r.pos==="高於"?"down":""}">${r.pos||"-"}</td>
+      <td class="${r.tr==null?"":r.tr?"up":"down"}">${r.tr==null?"-":(r.tr?"多方":"空方")+" "+r.trD+" 日"}</td>
       <td>${r.evEbit?fx(r.evEbit,1):"-"}</td><td class="${r.disc==null?"":r.disc<0?"up":"down"}">${r.disc==null?"-":sp(r.disc)}</td>
       <td class="${sg(r.upside)}">${r.upside==null?"-":sp(r.upside)}</td><td>${pc(r.buyPct,0)}</td><td style="text-align:left;color:var(--mute)" class="nm">${esc(r.industry||"")}</td></tr>`).join("") + `</tbody>`;
   $("more").classList.toggle("hide", rows.length <= SHOW);
@@ -1156,7 +1228,7 @@ function screen(){
   $("screen").querySelectorAll("tbody tr").forEach(tr=>tr.onclick=()=>{ load(tr.dataset.c); window.scrollTo({top:0,behavior:"smooth"}); });
 }
 document.querySelectorAll("#fMkt button").forEach(b=>b.onclick=()=>{ FMKT = b.dataset.m; SHOW = 60; document.querySelectorAll("#fMkt button").forEach(x=>x.classList.toggle("on",x===b)); screen(); });
-["fGrp","fPos"].forEach(id=>$(id).addEventListener("change", ()=>{ SHOW = 60; screen(); }));
+["fGrp","fPos","fTr"].forEach(id=>$(id).addEventListener("change", ()=>{ SHOW = 60; screen(); }));
 $("fQ").addEventListener("input", ()=>{ SHOW = 60; screen(); });
 $("more").onclick = () => { SHOW += 100; screen(); };
 
@@ -1288,7 +1360,9 @@ function reportChartSVG(d, n, theme="light", W=552, H=250){
     }
     boxes.push([best.x, top, best.x+w, bot]);
     o.push(`<text x="${best.x}" y="${yc.toFixed(1)}" font-size="${fsZ}" font-weight="700" fill="${z.sup ? T.supT : T.resT}" stroke="${T.halo}" stroke-width="3" stroke-opacity=".75" paint-order="stroke">${t}</text>`); }
-  o.push(`<text x="${L+2}" y="11" font-size="9.5" font-weight="700" fill="${T.piv}">${esc(d.code)} (Daily) ${px(d.price)}</text></svg>`);
+  const TR = d.trend;
+  if(TR) o.push(trendBar(d, s, m, X, pw/m, ph+0.5, 3, T.supT, T.resT));
+  o.push(`<text x="${L+2}" y="11" font-size="9.5" font-weight="700" fill="${T.piv}">${esc(d.code)} (Daily) ${px(d.price)}${TR ? `　<tspan fill="${TR.s ? T.supT : T.resT}">趨勢${trendName(TR)}（${trendFrom(TR)}）</tspan><tspan font-weight="400" font-size="8.5" fill="${T.text}">　底部色條：綠為多方、褐為空方</tspan>` : ""}</text></svg>`);
   return {svg: o.join(""), Z, rows};
 }
 function reportData(){

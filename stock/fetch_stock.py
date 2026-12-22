@@ -959,8 +959,36 @@ def fetch_one(sym, name):
     }
 
 
+def bar_done(d):
+    """抓資料當下,最後一根 K 棒是否已收盤(updated 為台灣時間;美股收盤以隔日 05:00 計)。與網頁 barDone() 相同。"""
+    last = EPOCH + dt.timedelta(days=d["ohlcv"][-1][0])
+    t = f"{last} 13:35" if d.get("mkt") == "台股" else f"{last + dt.timedelta(days=1)} 05:00"
+    return str(d.get("updated") or "") >= t
+
+
+def trend_state(d):
+    """趨勢階段(與網頁 trendOf() 相同,直接用已抓好的收盤價):股價/月線、月線方向、股價/季線、月線/季線、季線方向
+    五項全部為正轉多、全部為負轉空,其餘沿用前一天。回傳 (1 多方 / 0 空方 / None 無法判定, 第幾個交易日)。"""
+    c = [r[4] for r in d["ohlcv"]]
+    if not bar_done(d):   # 盤中抓到的 K 棒還沒走完,不列入
+        c.pop()
+    s, since, a, b, s20, s60 = None, None, None, None, 0.0, 0.0
+    for i, x in enumerate(c):
+        s20 += x - (c[i - 20] if i >= 20 else 0)
+        s60 += x - (c[i - 60] if i >= 60 else 0)
+        a0, b0, a, b = a, b, s20 / 20, s60 / 60
+        if i < 60 or min(a0, b0, a, b) <= 0:
+            continue
+        v = (x / a - 1, a / a0 - 1, x / b - 1, a / b - 1, b / b0 - 1)
+        t = 1 if min(v) > 1e-9 else 0 if max(v) < -1e-9 else s
+        if t != s:
+            s, since = t, i
+    return s, (None if s is None else len(c) - since)
+
+
 def summary_row(d):
     q, px = d["quote"], d["ohlcv"]
+    tr, tr_days = trend_state(d)
     last, prev = px[-1][4], px[-2][4] if len(px) > 1 else None
     nd = (d["bs"].get("debt") or 0) - (d["bs"].get("cash") or 0) if d["bs"] else None
     ev = (q["mcap"] + nd) if q.get("mcap") is not None and nd is not None else q.get("ev")
@@ -982,7 +1010,7 @@ def summary_row(d):
             "industry": d["industry"].get("name"), "sector": d["industry"].get("sector"),
             "nameEn": d.get("nameEn"), "pe": q.get("pe"), "pb": q.get("pb"), "evEbitda": q.get("evEbitda"),
             "evRev": q.get("evRev"), "opm": q.get("opm"), "gm": q.get("gm"), "revg": q.get("revg"),
-            "ev": ev, "last": px[-1][0]}
+            "ev": ev, "last": px[-1][0], "tr": tr, "trD": tr_days}
 
 
 def peer_rec(r):
@@ -1067,13 +1095,20 @@ def universe_tw():
     return out
 
 
+def universe_prev(mkt):
+    """清單來源抓不到時,改用網站上一版的標的:價格照樣更新,只是這次不會有新標的。"""
+    r = _get(f"{os.environ['SITE'].rstrip('/')}/stock/data/index.json") if os.environ.get("SITE") else None
+    return [(t["symbol"], t["name"]) for t in (r.json()["tickers"] if r is not None else []) if t.get("mkt") == mkt]
+
+
 def universe_us():
-    out, seen = [], set()
+    out, seen, miss = [], set(), False
     for ex in ("nasdaq", "nyse", "amex"):
         r = _get("https://api.nasdaq.com/api/screener/stocks?tableonly=true&limit=10000&offset=0"
                  f"&exchange={ex}&download=true")
         if r is None:
             print(f"::warning::Nasdaq screener({ex})抓取失敗", flush=True)
+            miss = True
             continue
         n0 = len(out)
         for x in r.json()["data"]["rows"]:
@@ -1083,12 +1118,17 @@ def universe_us():
             except ValueError:
                 cap = 0
             if (cap >= US_MIN_CAP and re.fullmatch(r"[A-Z][A-Z0-9-]{0,6}", s) and s not in seen
-                    and not re.search(r"warrant|right|unit|preferred|notes? due|debenture|%", n, re.I)):
+                    and not re.search(r"\b(warrants?|rights?|units?)\b|preferred|notes? due|debenture|%", n, re.I)):   # 要整個字,否則 UnitedHealth、UPS、Unity 會被誤刪
                 seen.add(s)
                 out.append((s, _SUFFIX.sub("", _SUFFIX.sub("", n)).strip(" ,") or s, cap))
         print(f"[stock] 美股 {ex} 市值 ≥ {US_MIN_CAP / 1e9:.0f}B 共 {len(out) - n0} 檔", flush=True)
     out.sort(key=lambda x: -x[2])
-    return [(s, n) for s, n, _ in out]
+    out = [(s, n) for s, n, _ in out]
+    if miss:   # Nasdaq 逾時或擋掉:補上網站上一版的美股清單,不要整批停更
+        prev = [x for x in universe_prev("美股") if x[0] not in seen]
+        print(f"::warning::Nasdaq 清單不完整,補上網站上一版的美股 {len(prev)} 檔", flush=True)
+        out += prev
+    return out
 
 
 def plan(n, market):
@@ -1208,6 +1248,14 @@ def merge(keep_watch):
     for s in stale:   # 下市或停牌一個月以上就移除
         (OUT / file_name(s)).unlink(missing_ok=True)
         rows.pop(s)
+    newest = {}
+    for r in rows.values():
+        newest[r["mkt"]] = max(newest.get(r["mkt"], 0), r["last"])
+    behind = [r for r in rows.values() if newest[r["mkt"]] - r["last"] > 3]
+    for r in behind:   # 沒跟上最新交易日的標的不寫趨勢,避免把舊價當成最新訊號
+        r["tr"] = r["trD"] = None
+    if behind:
+        print(f"::warning::{len(behind)} 檔價格落後同市場超過 3 天,篩選表不顯示趨勢", flush=True)
     by_ind = {}
     for r in rows.values():
         if r.get("industry"):
