@@ -182,16 +182,20 @@ def row(df, *names):
 
 
 def history(t):
+    """回傳 (近 3 年 K 線, 近 80 個交易日還原股利後的價量表);後者給籌碼結構用,兩者來自同一次下載。"""
     import pandas as pd
     h = t.history(period="3y", interval="1d", auto_adjust=False)
     if h is None or h.empty:
-        return []
+        return [], None
     h = h.dropna(subset=["Close"])
     idx = pd.DatetimeIndex(h.index).tz_localize(None).normalize()
+    a = h.set_axis(idx)[~idx.duplicated(keep="last")].dropna(subset=["Open", "High", "Low"]).iloc[-80:]
+    f = (a["Adj Close"] / a["Close"]).fillna(1.0) if "Adj Close" in a else 1.0
+    adj = pd.DataFrame({k: a[k] * f for k in ("Open", "High", "Low", "Close")} | {"Volume": a["Volume"]})
     out = {}
     for d, (_, r) in zip(idx, h.iterrows()):
         out[(d.date() - EPOCH).days] = [r4(r["Open"]), r4(r["High"]), r4(r["Low"]), r4(r["Close"]), int(num(r["Volume"]) or 0)]
-    return [[k] + v for k, v in sorted(out.items())]
+    return [[k] + v for k, v in sorted(out.items())], adj
 
 
 def statements(t, quarterly, fx):
@@ -875,7 +879,7 @@ def fx_rate(frm, to):
 def fetch_one(sym, name):
     import yfinance as yf
     t = yf.Ticker(sym)
-    px = history(t)
+    px, adj = history(t)
     if len(px) < 30:
         raise RuntimeError("價量資料不足")
     try:
@@ -943,7 +947,7 @@ def fetch_one(sym, name):
     }
     if q["shares"] and q["price"] and not q["mcap"]:
         q["mcap"] = q["shares"] * q["price"]
-    return {
+    d = {
         "symbol": sym, "code": code_of(sym), "name": name or info.get("shortName") or sym,
         "nameEn": info.get("longName") or info.get("shortName"), "mkt": market_of(sym),
         "ccy": ccy, "finCcy": fin_ccy, "fx": round(fx, 6),
@@ -957,6 +961,8 @@ def fetch_one(sym, name):
         "industry": industry(info, sym), "news": nws, "events": events, "ops": ops, "ohlcv": px, "group": infer_group(sym, info),
         "tv": tv_pack(sym, ccy), "turns": turns(sym, px, info, name), "guide": guide(sym, info, name, ops.get("surprise")),
     }
+    d["chip"] = chip_of(sym, adj, bar_done(d))
+    return d
 
 
 def bar_done(d):
@@ -986,6 +992,57 @@ def trend_state(d):
     return s, (None if s is None else len(c) - since)
 
 
+CHIP_COLS = ("score", "winPct", "biasW", "biasTR", "biasMA", "z", "conc", "volR", "park", "dv")   # index.json 的 chip 陣列;與網頁 CHIP_K 同順序
+
+
+def _zsigma():
+    """籌碼結構的公式只有掃描頁那一份(zsigma-us/fetch_zsigma_us.py),這裡直接拿來用。"""
+    p = str(HERE.parent / "zsigma-us")
+    if p not in sys.path:
+        sys.path.append(p)
+    import fetch_zsigma_us
+    return fetch_zsigma_us
+
+
+def chip_of(sym, adj, done):
+    """籌碼結構:用已抓好的價量(還原股利)計算,盤中還沒走完的 K 棒不列入。
+    dist 為近 60 日籌碼在各價位的占比(%):[最低價位, 每格寬度, [占比, ...]],現價一定落在格線上。"""
+    try:
+        z = _zsigma()
+        df = adj if done else adj.iloc[:-1]
+        m = z.metrics(df)
+        if not m or m["winPct"] is None:
+            return None
+        out = {k: num(m[k]) for k in ("close", "ma20", "costW", "costTR") + CHIP_COLS[1:]}
+        out["d"] = (m["_last"].date() - EPOCH).days
+        t, c = df.iloc[-z.CHIP_WIN:], float(df["Close"].iloc[-1])
+        lo, hi = float(t["Low"].min()), float(t["High"].max())
+        w = (hi - lo) / 40
+        if w > 0:
+            a, b = math.floor((lo - c) / w), math.ceil((hi - c) / w)
+            cdf = [z.chip_costs(df, c + k * w)[2] for k in range(a, b + 1)]
+            out["dist"] = [round(c + a * w, 4), round(w, 6), [round(y - x, 2) for x, y in zip(cdf, cdf[1:])]]
+        return out
+    except Exception as e:  # noqa: BLE001
+        print(f"  {sym} 籌碼結構失敗:{str(e)[:80]}", flush=True)
+        return None
+
+
+def rank_chips(rows):
+    """強勢分數是同市場的百分位排名,要全部標的一起算;算完把 chip 壓成陣列(CHIP_COLS)存進 index.json。"""
+    by = {}
+    for r in rows:
+        if r.get("chip"):
+            by.setdefault(r["mkt"], []).append(r)
+    for mkt, live in by.items():
+        chips = [{**r["chip"], "dv": r4((r["chip"]["dv"] or 0) * r["usd"], 2)} for r in live]   # 均成交額換成百萬美元,台美股才能一起排
+        if len(live) >= 100:   # 檔數太少的市場排名沒有意義
+            _zsigma().add_scores(chips)
+        for r, c in zip(live, chips):
+            r["chip"] = [c.get(k) for k in CHIP_COLS]
+        print(f"[stock] 籌碼結構 {mkt} {len(live)} 檔", flush=True)
+
+
 def summary_row(d):
     q, px = d["quote"], d["ohlcv"]
     tr, tr_days = trend_state(d)
@@ -1010,7 +1067,7 @@ def summary_row(d):
             "industry": d["industry"].get("name"), "sector": d["industry"].get("sector"),
             "nameEn": d.get("nameEn"), "pe": q.get("pe"), "pb": q.get("pb"), "evEbitda": q.get("evEbitda"),
             "evRev": q.get("evRev"), "opm": q.get("opm"), "gm": q.get("gm"), "revg": q.get("revg"),
-            "ev": ev, "last": px[-1][0], "tr": tr, "trD": tr_days}
+            "ev": ev, "last": px[-1][0], "tr": tr, "trD": tr_days, "chip": d.get("chip"), "usd": d.get("usd") or 1.0}
 
 
 def peer_rec(r):
@@ -1252,10 +1309,11 @@ def merge(keep_watch):
     for r in rows.values():
         newest[r["mkt"]] = max(newest.get(r["mkt"], 0), r["last"])
     behind = [r for r in rows.values() if newest[r["mkt"]] - r["last"] > 3]
-    for r in behind:   # 沒跟上最新交易日的標的不寫趨勢,避免把舊價當成最新訊號
-        r["tr"] = r["trD"] = None
+    for r in behind:   # 沒跟上最新交易日的標的不寫趨勢與籌碼,避免把舊價當成最新訊號
+        r["tr"] = r["trD"] = r["chip"] = None
     if behind:
-        print(f"::warning::{len(behind)} 檔價格落後同市場超過 3 天,篩選表不顯示趨勢", flush=True)
+        print(f"::warning::{len(behind)} 檔價格落後同市場超過 3 天,篩選表不顯示趨勢與籌碼", flush=True)
+    rank_chips(rows.values())
     by_ind = {}
     for r in rows.values():
         if r.get("industry"):
@@ -1286,8 +1344,8 @@ def merge(keep_watch):
         if names.get(s):
             r["name"] = names[s]
         r["watch"] = 1 if s in watch else None
-        r.pop("last", None)
-        r.pop("ev", None)
+        for k in ("last", "ev", "usd"):
+            r.pop(k, None)
         tick.append({k: v for k, v in r.items() if v is not None})
     (OUT / "index.json").write_text(json.dumps(
         {"updated": dt.datetime.now(TW).strftime("%Y-%m-%d %H:%M"), "groups": {k: list(v) for k, v in GROUPS.items()}, "tickers": tick},
