@@ -105,7 +105,7 @@
   .cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:30px}
   .cols3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px}
   .wide{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(330px,1fr);gap:30px}
-  @media (max-width:1100px){ .cols,.cols3,.wide{grid-template-columns:1fr} }
+  @media (max-width:1100px){ .cols,.cols3,.wide{grid-template-columns:minmax(0,1fr)} }
   .card{background:rgba(19,24,35,.72);border:1px solid var(--rule);border-radius:14px;padding:18px 20px}
   .card h4{margin:0 0 10px;font-size:15px;color:var(--hi);display:flex;justify-content:space-between;align-items:baseline;gap:10px}
   .card h4 small{color:var(--mute);font-weight:500;font-size:12px}
@@ -179,18 +179,27 @@
   .lg{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px}
 
   /* 趨勢階段 */
-  .mk.up{border-color:rgba(8,153,129,.55);color:var(--up);cursor:pointer} .mk.down{border-color:rgba(242,54,69,.55);color:var(--down);cursor:pointer}
+  .mk.up{border-color:rgba(8,153,129,.55);color:var(--up);cursor:pointer} .mk.down{border-color:rgba(242,54,69,.55);color:var(--down);cursor:pointer} .mk.pt{cursor:pointer}
   #trend{margin:22px 0 14px}
   #trend .tg2{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:14px 30px;align-items:center}
   @media (max-width:1100px){ #trend .tg2{grid-template-columns:1fr} }
-  #trend .st{display:flex;align-items:baseline;gap:6px 14px;flex-wrap:wrap;margin-bottom:12px}
-  #trend .st b{font-size:25px;font-weight:900;line-height:1.2} #trend .st>span{font-size:14.5px;color:var(--text)}
+  .st{display:flex;align-items:baseline;gap:6px 14px;flex-wrap:wrap;margin-bottom:12px}
+  .st b{font-size:25px;font-weight:900;line-height:1.2} .st>span{font-size:14.5px;color:var(--text)}
   #trend .five{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border:1px solid var(--rule);border-radius:8px;overflow:hidden}
   #trend .five div{padding:8px 10px;border-right:1px solid var(--rule);border-top:3px solid var(--rule)} #trend .five div:last-child{border-right:none}
   #trend .five div.p{border-top-color:var(--up)} #trend .five div.n{border-top-color:var(--down)}
   #trend .five span{display:block;font-size:12px;color:var(--mute)} #trend .five b{font-size:17px}
   @media (max-width:640px){ #trend .five{grid-template-columns:1fr 1fr} #trend .five div{border-right:none} }
   .lg .rb{display:inline-block;width:16px;height:5px;border-radius:2px;vertical-align:middle;margin-right:5px}
+
+  /* 籌碼結構 */
+  #chip{margin-bottom:22px}
+  #chip .cg{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px 30px;align-items:start}
+  @media (max-width:1100px){ #chip .cg{grid-template-columns:1fr} }
+  #chip .kpis{grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:0} #chip .kpi{padding:9px 11px} #chip .kpi .v{font-size:19px}
+  @media (max-width:640px){ #chip .kpis{grid-template-columns:1fr 1fr} }
+  #chip svg{display:block;width:100%;height:auto}
+  #chip .note{margin-top:14px}
 
   /* 基本面 */
   .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0;border-top:1px solid var(--rule);border-left:1px solid var(--rule);margin-bottom:22px}
@@ -221,7 +230,7 @@
 <section class="cmd">
   <div>
     <h1>每一檔美股與台股，<em>一頁</em>看完。</h1>
-    <div class="sub">新聞情緒 · 展望與四種估值法 · 價量支撐 · 基本面 · 同業比較 —— 一鍵輸出一頁式報告與 PPT</div>
+    <div class="sub">新聞情緒 · 展望與四種估值法 · 價量支撐 · 基本面 · 同業比較 · 籌碼結構 —— 一鍵輸出一頁式報告與 PPT</div>
   </div>
   <div class="search">
     <input id="sym" placeholder="代碼或名稱：NVDA、台積電、2330" autocomplete="off" spellcheck="false">
@@ -234,7 +243,7 @@
 <main id="main" class="hide">
   <section class="hero">
     <div>
-      <div class="tick"><span class="code" id="hCode"></span><span class="mk" id="hMkt"></span><span class="mk hide" id="hTrend"></span></div>
+      <div class="tick"><span class="code" id="hCode"></span><span class="mk" id="hMkt"></span><span class="mk hide" id="hTrend"></span><span class="mk hide" id="hChip"></span></div>
       <div class="names" id="hName"></div>
       <div class="pxRow" id="hPx"></div>
       <div class="facts" id="hFacts"></div>
@@ -282,7 +291,7 @@
         <h4>各估值法區間對照 <small>粗線：基本情境；細線：樂觀～悲觀</small></h4>
         <div id="ff"></div>
         <div class="bigs" id="vBig"></div>
-        <table id="vSum" style="margin-top:16px"></table>
+        <div class="scroll" style="margin-top:16px"><table id="vSum"></table></div>
       </div>
     </div>
     <details><summary>各族群合理前瞻本益比與判讀重點</summary>
@@ -335,7 +344,8 @@
   </section>
 
   <section class="sec" id="s6">
-    <div class="sh"><span class="no">06</span><h3>籌碼與分析師<small>持股結構、放空與目標價</small></h3><span class="r"></span></div>
+    <div class="sh"><span class="no">06</span><h3>籌碼與分析師<small>籌碼結構、持股、放空與目標價</small></h3><span class="r"></span></div>
+    <div class="card" id="chip"></div>
     <div class="kpis" id="cKpis"></div>
   </section>
 </main>
@@ -347,8 +357,11 @@
     <select id="fGrp"></select>
     <select id="fPos"><option value="">位階：全部</option><option value="低於">低於族群區間</option><option value="區間內">族群區間內</option><option value="高於">高於族群區間</option></select>
     <select id="fTr"><option value="">趨勢：全部</option><option value="1">多方</option><option value="0">空方</option><option value="u">近 5 日轉多</option><option value="d">近 5 日轉空</option></select>
+    <select id="fCh"><option value="">籌碼：全部</option><option value="strong">強勢鎖碼</option><option value="win">獲利比例 ≥ 70%</option><option value="hiz">Z-Score ≥ 2</option><option value="vol">爆量上漲</option></select>
     <input id="fQ" placeholder="篩選名稱或產業" style="width:200px">
+    <div class="seg" id="fView"><button data-v="val" class="on">估值欄位</button><button data-v="chip">籌碼欄位</button></div>
   </div>
+  <div class="hint hide" id="scrHint"></div>
   <div class="scroll"><table id="screen"></table></div>
   <div style="text-align:center;margin-top:14px"><button class="btn ghost" id="more">顯示更多</button></div>
 </section>
@@ -393,6 +406,7 @@ const MNAME = Object.fromEntries(METHODS.map(m=>[m[0], m[1]]));
 // ------------------------------------------------------------------ 載入與搜尋
 async function loadIndex(){
   INDEX = await (await fetch("data/index.json?t="+Date.now(), {cache:"no-store"})).json();
+  for(const t of INDEX.tickers) if(t.chip) CHIP_K.forEach((k,i)=>{ t[k] = t.chip[i]; });
   const n = INDEX.tickers.length, us = INDEX.tickers.filter(t=>t.mkt==="美股").length;
   $("meta").textContent = `美股 ${us.toLocaleString()} 檔 · 台股 ${(n-us).toLocaleString()} 檔 · 更新 ${INDEX.updated}`;
   $("fGrp").innerHTML = `<option value="">族群：全部</option>` + Object.entries(GROUPS).map(([k,g])=>`<option value="${k}">${esc(g.n.replace(/（.*?）/,""))}</option>`).join("");
@@ -442,7 +456,7 @@ async function load(q){
   if(!t) return offerAdd(q);
   if(location.hash.slice(1)!==t.code) history.replaceState(null, "", "#"+t.code);
   D = await (await fetch("data/"+t.file+"?t="+Date.now(), {cache:"no-store"})).json();
-  D.watch = t.watch;
+  D.watch = t.watch; D.score = t.score;
   prep(D); initState(D); $("main").classList.remove("hide"); renderAll();
   document.title = `${D.code} ${D.name}｜個股分析`;
 }
@@ -1195,6 +1209,49 @@ function chipView(){
     k("分析師目標價", t.mean ? px(t.mean) : "-", t.low ? `${px(t.low)}～${px(t.high)}` : "") +
     k("評等分布", tot ? `${(rc.strongBuy||0)+(rc.buy||0)} / ${rc.hold||0} / ${(rc.sell||0)+(rc.strongSell||0)}` : "-", "買進 / 持有 / 賣出") + k("下次財報", q.earnDate ? day(Math.floor(q.earnDate/86400)) : "-", "");
 }
+// ---------- 籌碼結構:數字由 fetch_stock.py 用掃描頁(zsigma-us)同一套公式、同一次抓到的價量算好,這裡只負責顯示
+const CHIP_K = ["score","winPct","biasW","biasTR","biasMA","z","conc","volR","park","dv"];   // index.json 的 chip 陣列;與 fetch_stock.py 的 CHIP_COLS 同順序
+const sv = (v, d=1) => v==null || isNaN(v) ? "-" : (v>0?"+":"") + fx(v,d) + "%";
+const winCls = v => v==null ? "" : v>=70 ? "up" : v<=30 ? "down" : "";
+function chipSVG(C, W=640, H=212){
+  const [x0, w, v] = C.dist, L = 10, R = 10, B = 24, FS = 11.5;
+  const M = [["贏家成本", C.costW, "#089981"], ["月線", C.ma20, "#ff9800"], ["收盤", C.close, "#f7c948"], ["受困成本", C.costTR, "#f23645"]].filter(m=>m[1]!=null).sort((a,b)=>a[1]-b[1]);
+  const lo = Math.min(x0, M[0][1]), hi = Math.max(x0+w*v.length, M[M.length-1][1]), X = p => L + (p-lo)/(hi-lo)*(W-L-R);
+  // 標籤由左到右排,碰到前一個就往下一列放
+  const wd = t => [...t].reduce((a,c)=>a + (c.charCodeAt(0)<0x2000 ? 0.56 : 1)*FS, 0), ends = [];
+  const tags = M.map(([n,p,c])=>{ const t = `${n} ${px(p)}`, tw = wd(t), x = clamp(X(p)-tw/2, 0, W-tw); let r = 0; while(ends[r]!=null && ends[r] > x-8) r++; ends[r] = x+tw; return {t, p, c, x, r}; });
+  const top = ends.length*17 + 8, base = H-B, mx = Math.max(...v) || 1, o = [`<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="${FONT}">`];
+  v.forEach((s,i)=>{ const a = X(x0+i*w), b = X(x0+(i+1)*w), h = s/mx*(base-top); o.push(`<rect x="${(a+0.6).toFixed(1)}" y="${(base-h).toFixed(1)}" width="${Math.max(0.8,b-a-1.2).toFixed(1)}" height="${h.toFixed(1)}" fill="${x0+(i+0.5)*w < C.close ? "rgba(8,153,129,.55)" : "rgba(242,54,69,.5)"}"/>`); });
+  const st = (()=>{ const raw = (hi-lo)/6, p = Math.pow(10,Math.floor(Math.log10(raw||1))), f = raw/p; return (f<=1?1:f<=2?2:f<=5?5:10)*p; })();
+  o.push(`<line x1="${L}" x2="${W-R}" y1="${base}" y2="${base}" stroke="#2f3748"/>`);
+  for(let t=Math.ceil(lo/st)*st; t<=hi; t+=st) if(X(t)>16 && X(t)<W-16) o.push(`<text x="${X(t).toFixed(1)}" y="${H-7}" font-size="11" fill="#80869a" text-anchor="middle">${px(t)}</text>`);
+  for(const g of tags) o.push(`<line x1="${X(g.p).toFixed(1)}" x2="${X(g.p).toFixed(1)}" y1="${g.r*17+16}" y2="${base}" stroke="${g.c}" stroke-width="1.4"${g.p===C.close ? "" : ` stroke-dasharray="4,3"`}/>`);
+  for(const g of tags) o.push(`<rect x="${(g.x-3).toFixed(1)}" y="${g.r*17+1}" width="${(wd(g.t)+6).toFixed(1)}" height="16" fill="#131823"/><text x="${g.x.toFixed(1)}" y="${g.r*17+13}" font-size="${FS}" font-weight="700" fill="${g.c}">${g.t}</text>`);
+  return o.join("") + "</svg>";
+}
+function chipCard(){
+  const C = D.chip, el = $("chip"), pill = $("hChip"); pill.classList.toggle("hide", !C);
+  if(!C){ el.innerHTML = `<h4>籌碼結構</h4><div class="note">這檔還沒有籌碼資料，下次更新後顯示。</div>`; return; }
+  const W = C.winPct, w0 = fx(W,0);
+  pill.className = `mk pt ${winCls(W)}`; pill.textContent = `籌碼獲利 ${w0}%`; pill.onclick = () => el.scrollIntoView({behavior:"smooth", block:"center"});
+  const k = (a,b,c,cl="") => `<div class="kpi"><div class="k">${a}</div><div class="v"><span class="${cl}">${b}</span></div><div class="d">${c}</div></div>`;
+  const n = INDEX.tickers.filter(t=>t.mkt===D.mkt && t.score!=null).length;
+  el.innerHTML = `<h4>籌碼結構 <small>由近 60 日價量推估；以 ${ymd(C.d)} 收盤計</small></h4>
+    <div class="cg"><div>
+      <div class="st"><b class="${winCls(W)}">${w0}% 籌碼獲利</b><span>${W>=70 ? "上檔套牢籌碼少" : W<=30 ? "多數籌碼套牢" : "多空拉鋸"}；${C.costTR==null ? "收盤價以上沒有套牢籌碼" : `${fx(100-W,0)}% 成本高於收盤價`}</span></div>
+      <div class="kpis">${k("強勢分數", D.score==null ? "-" : fx(D.score,1), n ? `${esc(D.mkt)} ${n.toLocaleString()} 檔相對分數` : "同市場相對分數")}
+        ${k("Z-Score", fx(C.z,2), "±2 以外為極端", C.z>=2 ? "up" : C.z<=-2 ? "down" : "")}
+        ${k("月線乖離", sv(C.biasMA), `月線 ${px(C.ma20)}`, sg(C.biasMA))}
+        ${k("買盤集中度", fx(C.conc,2), "0.6 以上為集中")}
+        ${k("贏家成本", px(C.costW), C.biasW==null ? "無獲利籌碼" : `收盤價高出 ${fx(C.biasW,1)}%`)}
+        ${k("受困成本", px(C.costTR), C.biasTR==null ? "無套牢籌碼" : `在上方 ${fx(C.biasTR,1)}%`)}
+        ${k("量比", fx(C.volR,2), "2 以上為爆量", C.volR>=2 ? "up" : "")}
+        ${k("波動率", C.park==null ? "-" : fx(C.park,1)+"%", "20 日高低價，年化")}</div></div>
+      <div>${C.dist ? chipSVG(C, el.clientWidth<560 ? 350 : 640) : ""}
+        <div class="lg" style="margin-top:6px"><span><i class="rb" style="background:var(--up)"></i>獲利籌碼（成本低於收盤價）</span><span><i class="rb" style="background:var(--down)"></i>套牢籌碼（成本高於收盤價）</span></div></div></div>
+    <div class="note"><p>算法與籌碼結構掃描頁相同：每天的成交量平均攤在當日高低價之間，越早的成交權重越低（半衰期 20 日）。贏家成本與受困成本是收盤價以下、以上籌碼的平均成本；買盤集中度以成交額與收盤位置估算。全部由價量推估，與實際分點或持股資料無關。</p>
+    <p>回測：美股 97 檔、台股 99 檔大型股，1997～2026/12，強勢鎖碼、獲利比例 ≥&nbsp;70%、Z-Score ≥&nbsp;2、爆量上漲四種條件出現後 20 日與 60 日，平均報酬都沒有明顯勝過同市場。這裡用來描述籌碼位置，不作為買賣訊號。</p></div>`;
+}
 function hero(){
   const d = D, q = d.quote, ch = d.prev ? d.price/d.prev-1 : null;
   $("hCode").textContent = d.code; $("hMkt").textContent = `${d.mkt} · ${d.ccy}`;
@@ -1204,31 +1261,53 @@ function hero(){
   $("hFacts").innerHTML = f("市值", `${yi(q.mcap)} 億`) + f("前瞻本益比", RES.pe.cur ? fx(RES.pe.cur,1)+"x" : "-") + f("營收年增", `<span class="${sg(q.revg)}">${pc(q.revg)}</span>`) + f("ROE", pc(q.roe)) +
     f("營業利益率", pc(q.opm)) + f("族群", esc(GROUPS[d.group]?.s || "-")) + f("產業", esc(d.industry.name||"-")) + f("Beta", q.beta!=null ? fx(q.beta,2) : "-");
 }
-function renderAll(){ RES = null; renderForm(); calc(); renderForm(); hero(); drawChart(); trendView(); groupTable(); fundamentals(); industryView(); newsView(); chipView(); gauges(); }
+function renderAll(){ RES = null; renderForm(); calc(); renderForm(); hero(); drawChart(); trendView(); groupTable(); fundamentals(); industryView(); newsView(); chipCard(); chipView(); gauges(); }
 
 // ------------------------------------------------------------------ 全市場篩選
+const td = (h, c="") => `<td${c ? ` class="${c}"` : ""}>${h}</td>`;
+const COL = {
+  code: ["代碼", r=>td(`<b style="color:var(--hi)">${esc(r.code)}</b>`)], name: ["名稱", r=>td(esc(r.name), "nm")], price: ["價格", r=>td(px(r.price))], chg: ["漲跌", r=>td(pc(r.chg,2), sg(r.chg))],
+  mcapUsd: ["市值(億美元)", r=>td(r.mcapUsd ? fx(r.mcapUsd/1e8,0) : "-")], fpe1: ["前瞻P/E", r=>td(`<b>${r.fpe1 ? fx(r.fpe1,1) : "-"}</b>`)], fair: ["族群區間", r=>td(r.fairLo!=null ? r.fairLo+"–"+r.fairHi : "-")],
+  pos: ["位階", r=>td(r.pos||"-", r.pos==="低於" ? "up" : r.pos==="高於" ? "down" : "")], trK: ["趨勢", r=>td(r.tr==null ? "-" : (r.tr ? "多方" : "空方")+" "+r.trD+" 日", r.tr==null ? "" : r.tr ? "up" : "down")],
+  evEbit: ["EV/EBIT", r=>td(r.evEbit ? fx(r.evEbit,1) : "-")], disc: ["相對同業", r=>td(r.disc==null ? "-" : sp(r.disc), r.disc==null ? "" : r.disc<0 ? "up" : "down")],
+  upside: ["目標價空間", r=>td(r.upside==null ? "-" : sp(r.upside), sg(r.upside))], buyPct: ["買進比重", r=>td(pc(r.buyPct,0))], industry: ["產業", r=>`<td style="text-align:left;color:var(--mute)" class="nm">${esc(r.industry||"")}</td>`],
+  score: ["強勢分數", r=>td(`<b>${fx(r.score,1)}</b>`)], winPct: ["獲利比例", r=>td(r.winPct==null ? "-" : fx(r.winPct,0)+"%", winCls(r.winPct))], biasW: ["高於贏家成本", r=>td(r.biasW==null && r.winPct!=null ? "無獲利" : sv(r.biasW), sg(r.biasW))],
+  biasTR: ["距受困成本", r=>td(r.biasTR==null ? (r.winPct==null ? "-" : "無套牢") : sv(r.biasTR))], biasMA: ["月線乖離", r=>td(sv(r.biasMA), sg(r.biasMA))], z: ["Z-Score", r=>td(fx(r.z,2), r.z>=2 ? "up" : r.z<=-2 ? "down" : "")],
+  conc: ["買盤集中度", r=>td(fx(r.conc,2))], volR: ["量比", r=>td(fx(r.volR,2), r.volR>=2 ? "up" : "")], park: ["波動率", r=>td(r.park==null ? "-" : fx(r.park,0)+"%")], dv: ["均成交額(百萬美元)", r=>td(fx(r.dv,1))],
+};
+const VIEWS = {val: ["code","name","price","chg","mcapUsd","fpe1","fair","pos","trK","evEbit","disc","upside","buyPct","industry"],
+  chip: ["code","name","price","chg","mcapUsd","trK","score","winPct","biasW","biasTR","biasMA","z","conc","volR","park","dv","industry"]};
+// 籌碼快速條件:門檻與掃描頁相同;k 為選取後的排序欄位
+const CHIPF = {
+  strong: {k:"score", f:t=>t.score>=60 && t.conc>=0.6 && (t.mkt!=="美股" || t.dv>=5), n:"強勢鎖碼：強勢分數 ≥ 60、買盤集中度 ≥ 0.6，美股另加 20 日均成交額 ≥ 500 萬美元。"},
+  win: {k:"winPct", f:t=>t.winPct>=70, n:"獲利比例 ≥ 70%：近 60 日籌碼有七成以上成本低於收盤價。"},
+  hiz: {k:"z", f:t=>t.z>=2, n:"Z-Score ≥ 2：收盤價比月線高出 2 個標準差以上，短線漲幅偏大。"},
+  vol: {k:"volR", f:t=>t.volR>=2 && t.chg>0 && (t.mkt!=="美股" || t.dv>=1), n:"爆量上漲：成交量為前 19 日均量 2 倍以上，且當日上漲。"},
+};
+let VIEW = "val";
+function setView(v, k){ VIEW = v; if(k) SORT = {k, d:-1}; else if(!VIEWS[v].includes(SORT.k)) SORT = {k: v==="chip" ? "score" : "mcapUsd", d:-1};
+  document.querySelectorAll("#fView button").forEach(x=>x.classList.toggle("on", x.dataset.v===v)); screen(); }
 function screen(){
   if(!INDEX) return;
-  const cols = [["code","代碼"],["name","名稱"],["price","價格"],["chg","漲跌"],["mcapUsd","市值(億美元)"],["fpe1","前瞻P/E"],["fair","族群區間"],["pos","位階"],["trK","趨勢"],["evEbit","EV/EBIT"],["disc","相對同業"],["upside","目標價空間"],["buyPct","買進比重"],["industry","產業"]];
-  const G = $("fGrp").value, P = $("fPos").value, R = $("fTr").value, Q = $("fQ").value.trim().toUpperCase();
+  const cols = VIEWS[VIEW], G = $("fGrp").value, P = $("fPos").value, R = $("fTr").value, C = CHIPF[$("fCh").value], Q = $("fQ").value.trim().toUpperCase();
   let rows = INDEX.tickers.filter(t=>(FMKT==="all" || (FMKT==="watch" ? t.watch : t.mkt===FMKT)) && (!G || t.group===G) && (!P || t.pos===P) &&
-    (!R || (R==="u" ? t.tr===1 && t.trD<=5 : R==="d" ? t.tr===0 && t.trD<=5 : t.tr===+R)) &&
+    (!R || (R==="u" ? t.tr===1 && t.trD<=5 : R==="d" ? t.tr===0 && t.trD<=5 : t.tr===+R)) && (!C || C.f(t)) &&
     (!Q || (t.code+" "+(t.name||"")+" "+(t.nameEn||"")+" "+(t.industry||"")).toUpperCase().includes(Q)));
   rows = rows.map(t=>({...t, trK: t.tr==null ? null : (t.tr ? 1 : -1)*(1e4 - t.trD), disc: t.evEbit && t.peerEvEbit ? t.evEbit/t.peerEvEbit-1 : null, fair: t.fpe1 && t.fairLo ? t.fpe1/((t.fairLo+t.fairHi)/2)-1 : null}));
   rows.sort((a,b)=>{ const x=a[SORT.k], y=b[SORT.k]; if(x==null) return 1; if(y==null) return -1; return (x>y?1:x<y?-1:0)*SORT.d; });
+  const none = (C || VIEW==="chip") && !INDEX.tickers.some(t=>t.chip);
   $("scrN").textContent = `${rows.length.toLocaleString()} 檔符合`;
-  $("screen").innerHTML = `<thead><tr>${cols.map(([k,t])=>`<th data-k="${k}">${t}${SORT.k===k?(SORT.d>0?" ▲":" ▼"):""}</th>`).join("")}</tr></thead><tbody>` +
-    rows.slice(0, SHOW).map(r=>`<tr data-c="${esc(r.code)}"><td><b style="color:var(--hi)">${esc(r.code)}</b></td><td class="nm">${esc(r.name)}</td><td>${px(r.price)}</td><td class="${sg(r.chg)}">${pc(r.chg,2)}</td><td>${r.mcapUsd ? fx(r.mcapUsd/1e8,0) : "-"}</td>
-      <td><b>${r.fpe1?fx(r.fpe1,1):"-"}</b></td><td>${r.fairLo!=null?r.fairLo+"–"+r.fairHi:"-"}</td><td class="${r.pos==="低於"?"up":r.pos==="高於"?"down":""}">${r.pos||"-"}</td>
-      <td class="${r.tr==null?"":r.tr?"up":"down"}">${r.tr==null?"-":(r.tr?"多方":"空方")+" "+r.trD+" 日"}</td>
-      <td>${r.evEbit?fx(r.evEbit,1):"-"}</td><td class="${r.disc==null?"":r.disc<0?"up":"down"}">${r.disc==null?"-":sp(r.disc)}</td>
-      <td class="${sg(r.upside)}">${r.upside==null?"-":sp(r.upside)}</td><td>${pc(r.buyPct,0)}</td><td style="text-align:left;color:var(--mute)" class="nm">${esc(r.industry||"")}</td></tr>`).join("") + `</tbody>`;
+  $("scrHint").textContent = none ? "籌碼資料會在下一次全市場更新後出現。" : C ? C.n : ""; $("scrHint").classList.toggle("hide", !none && !C);
+  $("screen").innerHTML = `<thead><tr>${cols.map(k=>`<th data-k="${k}">${COL[k][0]}${SORT.k===k?(SORT.d>0?" ▲":" ▼"):""}</th>`).join("")}</tr></thead><tbody>` +
+    rows.slice(0, SHOW).map(r=>`<tr data-c="${esc(r.code)}">${cols.map(k=>COL[k][1](r)).join("")}</tr>`).join("") + `</tbody>`;
   $("more").classList.toggle("hide", rows.length <= SHOW);
   $("screen").querySelectorAll("th").forEach(th=>th.onclick=()=>{ const k = th.dataset.k; SORT = {k, d: SORT.k===k ? -SORT.d : (["code","name","industry","evEbit","disc","fpe1","fair","pos"].includes(k)?1:-1)}; screen(); });
   $("screen").querySelectorAll("tbody tr").forEach(tr=>tr.onclick=()=>{ load(tr.dataset.c); window.scrollTo({top:0,behavior:"smooth"}); });
 }
 document.querySelectorAll("#fMkt button").forEach(b=>b.onclick=()=>{ FMKT = b.dataset.m; SHOW = 60; document.querySelectorAll("#fMkt button").forEach(x=>x.classList.toggle("on",x===b)); screen(); });
 ["fGrp","fPos","fTr"].forEach(id=>$(id).addEventListener("change", ()=>{ SHOW = 60; screen(); }));
+$("fCh").addEventListener("change", e=>{ SHOW = 60; e.target.value ? setView("chip", CHIPF[e.target.value].k) : screen(); });
+document.querySelectorAll("#fView button").forEach(b=>b.onclick=()=>setView(b.dataset.v));
 $("fQ").addEventListener("input", ()=>{ SHOW = 60; screen(); });
 $("more").onclick = () => { SHOW += 100; screen(); };
 
