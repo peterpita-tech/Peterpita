@@ -132,6 +132,35 @@ def download(codes, period, chunk=200, retry=True):
     return frames
 
 
+def fill_day(df, bar):
+    """Yahoo 收盤後有幾個小時,日線最新一天會是空的;bar = (日期, 開, 高, 低, 收, 量, 昨收) 用來補上那一天。
+
+    不缺就原樣傳回。中間隔了平日(可能是假日,也可能是多缺一天)時,昨收要和前一根收盤對得上才補。
+    個股分析頁(../stock)與台股掃描(../zsigma-tw)共用。"""
+    if not bar or df is None or not len(df):
+        return df
+    day, close, prev = pd.Timestamp(bar[0]), float(bar[4]), bar[6]
+    idx = pd.DatetimeIndex(df.index).tz_localize(None).normalize()
+    have = df["Close"].notna().to_numpy()
+    if (have & (idx == day)).any() or not (have & (idx < day)).any():
+        return df
+    old, last = df[have & (idx < day)].iloc[-1], idx[have & (idx < day)][-1]
+    same = prev is not None and abs(prev - float(old["Close"])) <= max(0.011, close * 1e-4)
+    if len(pd.bdate_range(last, day)) > 2 and not same:
+        return df
+    val = dict(zip(("Open", "High", "Low", "Close", "Volume"), bar[1:6])) | {"Adj Close": close}
+    if "Adj Close" in df.columns:   # 除息日在更後面時,Yahoo 已先把前面的還原價往下調,這一根要用同一個比例
+        empty = df[idx == day]
+        ex = "Dividends" in df.columns and len(empty) and float(empty["Dividends"].fillna(0).iloc[-1]) > 0
+        if same and not ex:
+            val["Adj Close"] = close * float(old["Adj Close"]) / float(old["Close"])
+    elif prev and prev != close and 0.5 < float(old["Close"]) / prev < 0.9995:
+        # 已還原的表,前一根比官方昨收低,同樣是除息日在更後面。當天就是除息日時,官方漲跌為 0 或文字,不會走到這裡
+        val |= {c: val[c] * float(old["Close"]) / prev for c in ("Open", "High", "Low", "Close")}
+    row = pd.DataFrame([{c: val.get(c, 0.0) for c in df.columns}], index=[day.tz_localize(df.index.tz)])
+    return pd.concat([df[idx != day], row.rename_axis(df.index.name)]).sort_index()
+
+
 # ---------------------------------------------------------------- metrics
 def gini(x):
     x = np.sort(np.asarray(x, dtype=float))

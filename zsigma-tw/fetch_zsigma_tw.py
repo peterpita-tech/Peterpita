@@ -24,7 +24,8 @@ import requests
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "zsigma-us"))
-from fetch_zsigma_us import UA, add_scores, download, is_open, metrics  # noqa: E402
+import tw_close  # noqa: E402
+from fetch_zsigma_us import UA, add_scores, download, fill_day, is_open, metrics  # noqa: E402
 
 COMMON = re.compile(r"^[1-9]\d{3}$")   # 4 碼普通股(排除 ETF / 權證 / 特別股)
 
@@ -116,6 +117,12 @@ def main():
     yf_sym = {u["code"]: f"{u['code']}.{'TW' if u['mkt'] == '上市' else 'TWO'}" for u in uni}
     meta = {u["code"]: u for u in uni}
     frames = download(list(yf_sym.values()), a.period)
+    intraday = is_open("Asia/Taipei", (9, 0), (13, 30))
+    if not intraday:   # Yahoo 過了午夜會暫時缺最新一天,用官方收盤補上
+        bars = tw_close.bars()
+        full = {s: fill_day(df, bars.get(s)) for s, df in frames.items()}
+        print(f"[price] 用官方收盤補上最後一天: {sum(full[s] is not frames[s] for s in frames)} 檔")
+        frames = full
 
     rows = []
     for code, sym in yf_sym.items():
@@ -129,7 +136,7 @@ def main():
     if not rows:
         sys.exit("沒有任何股票資料")
 
-    last = max(r["_last"] for r in rows)
+    last = pd.Series([r["_last"] for r in rows]).mode().iloc[-1]   # 以多數股票的日期為準,少數幾檔先更新時不會標錯
     rows = [r for r in rows if r["_last"] >= last - pd.offsets.BDay(3)]   # 排除停牌 / 下市
     add_scores(rows)
     for r in rows:
@@ -139,7 +146,7 @@ def main():
     parks = [r["park"] for r in rows if r["park"] is not None]
     data = {
         "generatedAt": int(datetime.now(timezone.utc).timestamp() * 1000),
-        "intraday": is_open("Asia/Taipei", (9, 0), (13, 30)),
+        "intraday": intraday,
         "date": pd.Timestamp(last).strftime("%Y-%m-%d"),
         "tradingDays": max(len(df) for df in frames.values()),
         "total": len(rows),
