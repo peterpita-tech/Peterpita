@@ -181,13 +181,30 @@ def row(df, *names):
     return {}
 
 
-def history(t):
+FILLED = []   # 這次用報價補上最後一天的標的
+
+
+def quote_bar(info, tz):
+    """Yahoo 報價裡的當天開高低收量 → fill_day 要的格式;缺任何一項就不用。"""
+    import pandas as pd
+    ts = num(info.get("regularMarketTime"))
+    v = [num(info.get("regularMarket" + k)) for k in ("Open", "DayHigh", "DayLow", "Price", "Volume")]
+    if not ts or not all(v):
+        return None
+    day = pd.Timestamp(ts, unit="s", tz="UTC").tz_convert(tz or "UTC")
+    return (day.strftime("%Y-%m-%d"), *v, num(info.get("regularMarketPreviousClose")))
+
+
+def history(t, info):
     """回傳 (近 3 年 K 線, 近 80 個交易日還原股利後的價量表);後者給籌碼結構用,兩者來自同一次下載。"""
     import pandas as pd
     h = t.history(period="3y", interval="1d", auto_adjust=False)
     if h is None or h.empty:
         return [], None
-    h = h.dropna(subset=["Close"])
+    full = _zsigma().fill_day(h, quote_bar(info, h.index.tz))   # 收盤後有幾個小時,日線最新一天是空的,用報價補
+    if full is not h:
+        FILLED.append(t.ticker)
+    h = full.dropna(subset=["Close"])
     idx = pd.DatetimeIndex(h.index).tz_localize(None).normalize()
     a = h.set_axis(idx)[~idx.duplicated(keep="last")].dropna(subset=["Open", "High", "Low"]).iloc[-80:]
     f = (a["Adj Close"] / a["Close"]).fillna(1.0) if "Adj Close" in a else 1.0
@@ -879,13 +896,13 @@ def fx_rate(frm, to):
 def fetch_one(sym, name):
     import yfinance as yf
     t = yf.Ticker(sym)
-    px, adj = history(t)
-    if len(px) < 30:
-        raise RuntimeError("價量資料不足")
     try:
         info = t.info or {}
     except Exception:  # noqa: BLE001
         info = {}
+    px, adj = history(t, info)
+    if len(px) < 30:
+        raise RuntimeError("價量資料不足")
     ccy, fin_ccy = info.get("currency") or "", info.get("financialCurrency") or info.get("currency") or ""
     fx = fx_rate(fin_ccy, ccy)          # 財報幣別 → 報價幣別(例:TSM 財報 TWD、股價 USD)
     annual = statements(t, False, fx)
@@ -1429,7 +1446,7 @@ def main():
             WORKERS, STREAK_STOP = 2, 6
             ok2, fail = run_list(fail, names, dumps)
             ok += ok2
-        print(f"[stock] 第 {i}/{n} 份完成 {len(ok)}/{len(mine)}", flush=True)
+        print(f"[stock] 第 {i}/{n} 份完成 {len(ok)}/{len(mine)},用報價補上最後一天 {len(set(FILLED))} 檔", flush=True)
         if fail:
             print(f"[stock] 失敗 {len(fail)} 檔:{' '.join(fail[:80])}", flush=True)
         if len(ok) < len(mine) * 0.5:
