@@ -39,6 +39,7 @@ if __name__ == "__main__":
         for k, v in json.loads(Path(f).read_text(encoding="utf-8")).items():
             r = parse(v)
             if r: R[k] = r
-    o = {"asof": idx["asof"], "themes": [[g["group"], [i["name"] for i in g["items"]]] for g in th], "r": R}
+    o = {"asof": min(r["asof"] for r in idx["rows"] if r.get("asof")),   # 文字沒有隨股價更新，日期取底稿匯入當天
+          "themes": [[g["group"], [i["name"] for i in g["items"]]] for g in th], "r": R}
     OUT.write_text(json.dumps(o, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     n = len(R); print(n, OUT.stat().st_size, {k: sum(1 for r in R.values() if k in r) for k in "dpcsk"}, "層數", sum(len(r.get("p", [])) for r in R.values()) / n)
