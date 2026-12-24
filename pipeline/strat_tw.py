@@ -70,18 +70,15 @@ def universe(D):
 
 # ---------------------------------------------------------------- strategies
 # 回傳 (position, 換股規則, 回測參數, 選股表指標 (名稱, DataFrame, 格式, 是否由小到大排)[, 觀察名單])
+def money(D):
+    return (D.close * D.volume).rolling(20).mean()                         # 近 20 日平均成交金額
+
+
 def vcp_breakout(D):
-    """Minervini VCP:趨勢模板 + 波動收縮 + 量縮後放量突破樞紐點。"""
-    tt = V.trend_template(D.adj, D.high, D.low, D.rs) & universe(D)
-    v = V.detect(D.high, D.low, D.volume, tt)
-    entry = tt & V.breakout(D.adj, D.volume, v)
-    exit_ = D.adj < D.adj.rolling(50).mean()                                      # 跌破 50 日均線出場
-    held = bt.hold_until_stop(entry, exit_, D.adj, stop=0.08)                      # 停損 8%
-    held = held & largest(D.rs.where(held), 20)                                    # 最多 20 檔,取 RS 最強
-    watch = v["setup"] & (D.adj >= v["pivot"] * 0.95)                              # 距樞紐點 5% 內、還沒突破
-    return held, "D", {"slots": 20}, ("RS", D.rs, "{:.0f}", False), {
-        "frame": watch, "metric": ("距樞紐點", (D.adj / v["pivot"] - 1) * 100, "{:+.1f}%", False),
-        "extra": ("收縮", v["desc"])}
+    """Minervini VCP：趨勢樣板 + 波動收縮 + 量縮後在 52 週高點附近突破。"""
+    r = D.rev.rolling(3, min_periods=3).sum()
+    growth = ((r / r.shift(12) - 1) * 100).ffill(limit=2).iloc[-1]          # 近三個月營收合計的年增率
+    return V.strategy(D, D.adj_open, universe(D) & (money(D) >= 1e7), START, growth, limit=0.1, fee=FEE, tax=TAX)
 
 
 def rsi3(D):
@@ -131,8 +128,7 @@ def peg(D):
 def rev_high(D):
     """營收創高動能:月營收創一年新高的公司裡,挑近半年漲幅最大的 20 檔。"""
     new = (D.rev >= D.rev.rolling(12, min_periods=12).max()) & (D.yoy_m.reindex_like(D.rev) > 0)
-    money = (D.close * D.volume).rolling(20).mean()
-    ok = (fd.daily(new.astype(float), D.adj.index) > 0) & (D.adj > D.adj.rolling(60).mean()) & (money >= 1e7) & D.adj.notna()
+    ok = (fd.daily(new.astype(float), D.adj.index) > 0) & (D.adj > D.adj.rolling(60).mean()) & (money(D) >= 1e7) & D.adj.notna()
     up = D.adj.pct_change(120, fill_method=None)
     return largest(up.where(ok), 20), D.rev.index + pd.Timedelta(days=5), {"stop_loss": 0.1}, ("近半年漲幅", up * 100, "{:+.0f}%", False)
 
@@ -141,13 +137,8 @@ STRATEGIES = [
     dict(id="revhigh", fn=rev_high, name="營收創高動能", rebalance="每月 15 日後換股,虧損 10% 先賣出",
          rules=["當月營收是近 12 個月最高,而且比去年同月成長", "股價在 60 日均線之上", "近 20 日平均成交金額 1,000 萬元以上",
                 "依近半年漲幅排序,取前 20 檔"]),
-    dict(id="vcp", fn=vcp_breakout, name="VCP 突破", rebalance="每日檢查;跌破 50 日均線或虧損 8% 出場;每檔 5% 資金,最多 20 檔",
-         rules=["符合 Minervini 趨勢模板 8 條件(含 RS ≥ 70)",
-                "收縮 2~4 次,每次約前一次的一半(0.25~0.75 倍)",
-                "總深度(第一次收縮)10~35%,底部 3~65 週",
-                "最後一次收縮的平均量 < 50 日均量(量縮)",
-                "收盤突破樞紐點(最後收縮的高點),且成交量 > 50 日均量 × 1.5",
-                "平均日成交 > 100 張"]),
+    dict(id="vcp", fn=vcp_breakout, name="VCP 突破", rebalance="每日檢查；跌破 50 日均線或虧損 8% 出場；最多 10 檔，每檔 10% 資金",
+         rules=V.RULES + ["近 20 日平均成交金額 1,000 萬元以上"]),
     dict(id="rsi3", fn=rsi3, name="三頻率 RSI", rebalance="每週檢查,持有 60 天或跌破季線出場",
          rules=["RSI120 > 55(長週期上漲)", "RSI60 < 75(中週期別過熱)", "RSI20 三日漲幅 > 2%",
                 "RSI20 > 75 連續 3 天(高檔鈍化)", "ROE(近四季)> 0"]),
@@ -193,7 +184,7 @@ def latest_picks(D, position, metric, extra=None):
         m = num(mrow.get(c))
         picks.append({"code": c, "name": D.names.get(c, ""), "industry": D.industry.get(c, ""),
                       "close": num(D.close[c].iloc[-1], 2), "chg": num(chg.get(c), 2),
-                      "metric": None if m is None else fmt.format(m), "metricRaw": m})
+                      "metric": None if m is None else fmt(m) if callable(fmt) else fmt.format(m), "metricRaw": m})
         if extra:
             picks[-1]["extra"] = extra[1].get(c)
     sign = 1 if ascending else -1
@@ -204,9 +195,9 @@ def latest_picks(D, position, metric, extra=None):
 def run_one(D, spec):
     position, rule, kw, metric, *watch = spec["fn"](D)
     position = position.reindex(index=D.adj.index, columns=D.adj.columns).fillna(False).astype(bool)
-    eq, stats = bt.run(position, D.adj_open, D.adj, rule, start=START,
-                       fee=kw.get("fee", FEE), tax=kw.get("tax", TAX), stop_loss=kw.get("stop_loss"),
-                       slots=kw.get("slots"))
+    eq, stats = kw["result"] if "result" in kw else bt.run(
+        position, D.adj_open, D.adj, rule, start=START, fee=kw.get("fee", FEE), tax=kw.get("tax", TAX),
+        stop_loss=kw.get("stop_loss"), slots=kw.get("slots"))
     bench = D.bench.reindex(eq.index).ffill().dropna() if D.bench is not None else pd.Series(dtype=float)
     when, label, picks = latest_picks(D, position, metric)
     out = {
@@ -214,12 +205,12 @@ def run_one(D, spec):
         "stats": {k: num(stats.get(k)) for k in ("cagr", "max_drawdown", "daily_sharpe", "win_ratio", "avg_n_stock")},
         "start": eq.index[0].strftime("%Y-%m-%d"), "end": eq.index[-1].strftime("%Y-%m-%d"),
         "equity": series_points(eq), "bench": series_points(bench / bench.iloc[0]) if len(bench) else [],
-        "signalDate": pd.Timestamp(when).strftime("%Y-%m-%d"), "metricLabel": label, "picks": picks,
+        "signalDate": pd.Timestamp(when).strftime("%Y-%m-%d"), "metricLabel": label, "picks": picks, "note": kw.get("note"),
     }
     if watch:
         w = watch[0]
         _, wlabel, wpicks = latest_picks(D, w["frame"], w["metric"], w["extra"])
-        out["watch"] = {"title": "觀察名單:已形成 VCP、距樞紐點 5% 內、尚未突破", "metricLabel": wlabel,
+        out["watch"] = {"title": "觀察名單：底部已完成、離樞紐點 5% 以內、還沒突破", "metricLabel": wlabel,
                         "extraLabel": w["extra"][0], "picks": wpicks}
     return out
 

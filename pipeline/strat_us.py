@@ -1,4 +1,4 @@
-"""美股策略選股儀表板(免費資料):VCP、趨勢模板,以及比照台股的價格類策略。
+"""美股策略選股儀表板(免費資料):VCP、趨勢樣板,以及比照台股的價格類策略。
 
 資料:個股資料的美股清單(市值 10 億美元以上)+ 共用股價 px.py。
 回測:backtest.py(與台股共用的引擎)。
@@ -88,17 +88,7 @@ def trend_template(D):
 
 
 def vcp_breakout(D):
-    tt = trend_template(D) & D.liquid
-    v = V.detect(D.high, D.low, D.volume, tt)
-    entry = tt & V.breakout(D.adj, D.volume, v)                                    # 放量突破樞紐點
-    exit_ = D.adj < D.ma50                                                         # 跌破 50 日均線出場
-    held = bt.hold_until_stop(entry, exit_, D.adj, stop=0.08)                      # 停損 8%
-    held = held & largest(D.rs.where(held), 20)                                    # 最多 20 檔,取 RS 最強
-    # 觀察名單:已形成 VCP、距樞紐點 5% 內、還沒突破
-    watch = v["setup"] & (D.adj >= v["pivot"] * 0.95)
-    return held, "D", {"slots": 20}, ("RS", D.rs, "{:.0f}", False), {
-        "frame": watch, "metric": ("距樞紐點", (D.adj / v["pivot"] - 1) * 100, "{:+.1f}%", False),
-        "extra": ("收縮", v["desc"])}
+    return V.strategy(D, D.open, D.liquid, START, D.rev_yoy.iloc[-1] if D.fund else None, fee=FEE, tax=TAX)
 
 
 def trend_rs(D):
@@ -156,14 +146,9 @@ def peg(D):
 
 
 STRATEGIES = [
-    dict(id="vcp", fn=vcp_breakout, name="VCP 突破", rebalance="每日檢查;跌破 50 日均線或虧損 8% 出場;每檔 5% 資金,最多 20 檔",
-         rules=["符合 Minervini 趨勢模板 8 條件(含 RS ≥ 70)",
-                "收縮 2~4 次,每次約前一次的一半(0.25~0.75 倍)",
-                "總深度(第一次收縮)10~35%,底部 3~65 週",
-                "最後一次收縮的平均量 < 50 日均量(量縮)",
-                "收盤突破樞紐點(最後收縮的高點),且成交量 > 50 日均量 × 1.5",
-                "日均成交額 > 500 萬美元、股價 > $5"]),
-    dict(id="trend", fn=trend_rs, name="趨勢模板 RS 前 20", rebalance="每月換股",
+    dict(id="vcp", fn=vcp_breakout, name="VCP 突破", rebalance="每日檢查；跌破 50 日均線或虧損 8% 出場；最多 10 檔，每檔 10% 資金",
+         rules=V.RULES + ["日均成交額 > 500 萬美元、股價 > 5 美元"]),
+    dict(id="trend", fn=trend_rs, name="趨勢樣板 RS 前 20", rebalance="每月換股",
          rules=["股價 > 150 日、200 日均線,150 日 > 200 日", "200 日均線至少上升 1 個月",
                 "50 日均線 > 150、200 日均線,股價 > 50 日均線", "比 52 週低點高 30%、距 52 週高點 25% 以內",
                 "相對強度(RS)≥ 70,取 RS 最高 20 檔"]),
@@ -213,7 +198,7 @@ def picks_of(D, frame, metric, extra=None):
         info = D.info.get(c, {})
         p = {"code": c, "name": info.get("name", ""), "industry": info.get("sector", ""),
              "close": num(D.close[c].iloc[-1], 2), "chg": num(chg.get(c), 2),
-             "metric": None if m is None else fmt.format(m), "metricRaw": m}
+             "metric": None if m is None else fmt(m) if callable(fmt) else fmt.format(m), "metricRaw": m}
         if extra:
             p["extra"] = extra[1].get(c)
         out.append(p)
@@ -225,9 +210,9 @@ def picks_of(D, frame, metric, extra=None):
 def run_one(D, spec):
     position, rule, kw, metric, watch = spec["fn"](D)
     position = position.reindex(index=D.adj.index, columns=D.adj.columns).fillna(False).astype(bool)
-    eq, stats = bt.run(position, D.open, D.adj, rule, start=START,
-                       fee=kw.get("fee", FEE), tax=kw.get("tax", TAX), stop_loss=kw.get("stop_loss"),
-                       slots=kw.get("slots"))
+    eq, stats = kw["result"] if "result" in kw else bt.run(
+        position, D.open, D.adj, rule, start=START, fee=kw.get("fee", FEE), tax=kw.get("tax", TAX),
+        stop_loss=kw.get("stop_loss"), slots=kw.get("slots"))
     bench = D.bench.reindex(eq.index).ffill().dropna() if D.bench is not None else pd.Series(dtype=float)
     yearly = eq.resample("YE").last().pct_change().fillna(eq.resample("YE").last().iloc[:1] - 1)
     print(f"      交易 {stats['trades']} 筆、勝率 {stats['win_ratio']}、平均持股 {stats['avg_n_stock']:.1f};"
@@ -238,11 +223,11 @@ def run_one(D, spec):
         "stats": {k: num(stats.get(k)) for k in ("cagr", "max_drawdown", "daily_sharpe", "win_ratio", "avg_n_stock")},
         "start": eq.index[0].strftime("%Y-%m-%d"), "end": eq.index[-1].strftime("%Y-%m-%d"),
         "equity": series_points(eq), "bench": series_points(bench / bench.iloc[0]) if len(bench) else [],
-        "signalDate": pd.Timestamp(when).strftime("%Y-%m-%d"), "metricLabel": label, "picks": picks,
+        "signalDate": pd.Timestamp(when).strftime("%Y-%m-%d"), "metricLabel": label, "picks": picks, "note": kw.get("note"),
     }
     if watch:
         _, wlabel, wpicks = picks_of(D, watch["frame"], watch["metric"], watch["extra"])
-        out["watch"] = {"title": "觀察名單:已形成 VCP、距樞紐點 5% 內、尚未突破", "metricLabel": wlabel,
+        out["watch"] = {"title": "觀察名單：底部已完成、離樞紐點 5% 以內、還沒突破", "metricLabel": wlabel,
                         "extraLabel": watch["extra"][0], "picks": wpicks}
     return out
 
