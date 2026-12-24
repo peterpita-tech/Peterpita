@@ -167,7 +167,7 @@ def main():
             for x in L: x[o] = f(x[k] if k != "pe" or (x[k] or 0) > 0 else None)
         for x in L: x["gn"] = len(L)
     cols = ["s", "c", "n", "k", "i", "px", "ch", "cap", "pe", "fp", "pb", "dy", "roe", "gm", "om", "rg", "eg", "p52", "tr", "win", "z", "con", "sc", "vr", "bm", "st", "r1", "r2", "r3", "r4", "gn"]
-    M = {"built": meta["built"], "fx": sorted(fx)[len(fx) // 2] if fx else None, "up": idx["updated"], "ind": inds, "date": {k: meta["parts"][k]["date"] for k in ("us", "tw")}, "file": {r["s"]: r["f"] for r in rows if r["f"]}}
+    M = {"built": meta["built"], "fx": sorted(fx)[len(fx) // 2] if fx else None, "up": idx["updated"], "ind": inds, "date": {k: meta["parts"][k]["date"] for k in ("us", "tw")}, "live": {k: meta["parts"][k]["live"] for k in ("us", "tw")}, "file": {r["s"]: r["f"] for r in rows if r["f"]}}
     for k in cols: M[k] = [r[k] for r in rows]
     # 代號多數等於 s，去掉重複以縮小檔案
     M["c"] = [0 if r["c"] == r["s"] or r["s"].split(".")[0] == r["c"] else r["c"] for r in rows]
@@ -192,6 +192,8 @@ def main():
     # 檔名帶內容指紋，避免瀏覽器混用新舊版本
     h = (OUT / "index.html").read_text(encoding="utf-8")
     for f in ("app.css", "app.js"): h = h.replace(f'"{f}"', f'"{f}?v={hashlib.sha1((OUT / f).read_bytes()).hexdigest()[:8]}"')
+    v = {f: hashlib.sha1((OUT / f).read_bytes()).hexdigest()[:8] for f in ("sn.js", "tools.js")}
+    h = h.replace('<script src="app.js', f"<script>window.EA_V={json.dumps(v)}</script>\n<script src=\"app.js", 1)
     (OUT / "index.html").write_text(h, encoding="utf-8")
     def scan(o, p):
         if isinstance(o, dict):
