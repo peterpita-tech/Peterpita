@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>Equity Atlas 台股美股資料與回測</title>
+<meta name="description" content="台股與美股四千五百多檔個股的價格、籌碼、財務與預估，以及每個選股條件的歷史回測結果。">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0e14">
+<script>try{const t=localStorage.getItem('ea:theme');if(t)document.documentElement.dataset.theme=t;if(localStorage.getItem('ea:ud')==='us')document.documentElement.dataset.ud='us'}catch{}</script>
+<link rel="preload" href="data/m.json" as="fetch" crossorigin>
+<link rel="stylesheet" href="app.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<header class="top"><div class="w">
+  <a class="brand" href="#/">PETERPITA<span> · </span><i>EQUITY ATLAS</i></a>
+  <nav class="nav" aria-label="主選單"><a href="#/" data-z="today">今日</a><a href="#/stock" data-z="stock">個股</a><a href="#/screen" data-z="screen">選股</a><a href="#/strategy" data-z="strategy">策略</a><a href="#/tools" data-z="tools">工具</a><a href="#/library" data-z="library">研究庫</a></nav>
+  <div class="find" id="find"><input id="q" type="search" placeholder="代號或名稱" aria-label="搜尋股票" autocomplete="off" autocapitalize="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="sug"><div id="sug" role="listbox" hidden></div></div>
+  <button class="ic" id="bq" type="button" aria-label="搜尋">搜尋</button>
+  <button class="ic" id="bt" type="button">淺色</button>
+</div></header>
+<main id="app" tabindex="-1"><div class="w boot"><p role="status">讀取資料中</p></div></main>
+<nav class="tab" aria-label="主選單"><a href="#/" data-z="today">今日</a><a href="#/stock" data-z="stock">個股</a><a href="#/screen" data-z="screen">選股</a><a href="#/strategy" data-z="strategy">策略</a><a href="#/more" data-z="more">更多</a></nav>
+<footer class="foot"><div class="w"><p id="fd"></p><p>本站整理公開資料與歷史回測，不提供買賣建議或目標價。回測只涵蓋目前仍上市的公司，過去結果不代表未來。</p><p><a href="#/status">資料狀態與來源</a><button type="button" id="bu" class="lk">漲跌顏色：紅漲綠跌</button></p></div></footer>
+<div id="tip" hidden></div><div id="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

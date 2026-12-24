@@ -98,7 +98,21 @@ def prices(codes_mkt, start="2018-06-01", chunk=150):
     for k, v in out.items():
         v.index = pd.DatetimeIndex(v.index).tz_localize(None).normalize()
         out[k] = v[~v.index.duplicated(keep="last")]
-    return out
+    ok = complete_days(out["close"])
+    return {k: v[ok] for k, v in out.items()}
+
+
+def complete_days(close):
+    """Yahoo 偶爾整天缺資料(例:台股 2025/8/1),或收盤後數小時內最後一天只有少數股票有值。
+    這種日子留著會讓 rolling(20/200/252) 整段變成空值、選股全部落空,所以整天剔除:
+    平常日有值檔數 < 前後 61 天中位數的 50%;最後一天 < 90%。"""
+    n = close.notna().sum(axis=1)
+    med = n.rolling(61, center=True, min_periods=1).median()
+    ok = n >= 0.5 * med
+    ok.iloc[-1] = n.iloc[-1] >= 0.9 * med.iloc[-1]
+    if (~ok).any():
+        print("[price] 剔除資料不完整的日子:", ", ".join(d.strftime("%Y-%m-%d") for d in ok.index[~ok]), flush=True)
+    return ok
 
 
 # ---------------------------------------------------------------- monthly revenue

@@ -27,6 +27,7 @@ on:
       - "broker/**"
       - "books/**"
       - "portfolio/**"
+      - "atlas/**"
       - ".github/workflows/zsigma-us.yml"
 
 permissions:
@@ -227,6 +228,10 @@ jobs:
           if [ "$US" != success ] && [ "$TW" != success ] && [ "$NEWS" != success ] && [ "$STRAT" != success ]; then
             echo "::error::這次沒有任何市場更新成功"; exit 1
           fi
+
+      # 新站 Equity Atlas:把上面的輸出整理成一份共用資料。檔數不合格會在這裡失敗,網站維持前一版
+      - name: 產生新站
+        run: python atlas/build.py --site _site --stock _site/stock/data --gann _site/gann/data.json --sn _site/sn/data --mops _site/news/data.json
 
       - uses: actions/upload-pages-artifact@v3
         with:
