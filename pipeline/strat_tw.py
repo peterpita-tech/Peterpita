@@ -128,7 +128,19 @@ def peg(D):
         ("PEG", peg_, "{:.2f}", True)
 
 
+def rev_high(D):
+    """營收創高動能:月營收創一年新高的公司裡,挑近半年漲幅最大的 20 檔。"""
+    new = (D.rev >= D.rev.rolling(12, min_periods=12).max()) & (D.yoy_m.reindex_like(D.rev) > 0)
+    money = (D.close * D.volume).rolling(20).mean()
+    ok = (fd.daily(new.astype(float), D.adj.index) > 0) & (D.adj > D.adj.rolling(60).mean()) & (money >= 1e7) & D.adj.notna()
+    up = D.adj.pct_change(120, fill_method=None)
+    return largest(up.where(ok), 20), D.rev.index + pd.Timedelta(days=5), {"stop_loss": 0.1}, ("近半年漲幅", up * 100, "{:+.0f}%", False)
+
+
 STRATEGIES = [
+    dict(id="revhigh", fn=rev_high, name="營收創高動能", rebalance="每月 15 日後換股,虧損 10% 先賣出",
+         rules=["當月營收是近 12 個月最高,而且比去年同月成長", "股價在 60 日均線之上", "近 20 日平均成交金額 1,000 萬元以上",
+                "依近半年漲幅排序,取前 20 檔"]),
     dict(id="vcp", fn=vcp_breakout, name="VCP 突破", rebalance="每日檢查;跌破 50 日均線或虧損 8% 出場;每檔 5% 資金,最多 20 檔",
          rules=["符合 Minervini 趨勢模板 8 條件(含 RS ≥ 70)",
                 "收縮 2~4 次,每次約前一次的一半(0.25~0.75 倍)",

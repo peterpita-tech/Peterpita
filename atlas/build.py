@@ -100,6 +100,13 @@ def guard(meta):
 
 
 # 舊網址 → 新位置
+def zh(t):
+    """中文句子裡的半形標點改成全形"""
+    C = "\u4e00-\u9fff"
+    t = re.sub(rf"(?<=[{C}）]),\s*|(?<=[\d%]),(?=[{C}])", "，", t); t = re.sub(rf"(?<=[{C}]);\s*", "；", t)
+    return re.sub(rf"\(([^()]*[{C}][^()]*)\)|(?<=[{C}])\(([^()]*)\)", lambda m: f"（{m[1] or m[2]}）", t)
+
+
 MOVED = {"tw": "/screen", "patterns": "/screen", "strategies": "/strategy", "strategies-us": "/strategy", "gann": "/tools/gann", "sn": "/tools/sn", "news": "/news", "stock": "/stock", "atlas": ""}
 
 
@@ -148,7 +155,7 @@ def main():
         for i, s in enumerate(z["strategies"]):
             eq = [round(x[1], 3) for x in s.get("equity") or []]; flat = len(set(eq)) < 3; pk = s.get("picks") or []; empty += not pk
             for p in pk: member[mk][p["code"]] |= 1 << i
-            L.append({"id": s["id"], "name": s["name"], "reb": s["rebalance"], "rules": s["rules"], "st": None if flat else s["stats"], "sig": s.get("signalDate"), "ml": s.get("metricLabel") or "", "d": [x[0] for x in s.get("equity") or []], "eq": None if flat else eq,
+            L.append({"id": s["id"], "name": zh(s["name"]), "reb": zh(s["rebalance"]), "rules": [zh(x) for x in s["rules"]], "st": None if flat else s["stats"], "sig": s.get("signalDate"), "ml": s.get("metricLabel") or "", "d": [x[0] for x in s.get("equity") or []], "eq": None if flat else eq,
                       "bm": [round(x[1], 3) for x in s.get("bench") or []], "pk": [[p["code"], p["metric"]] for p in pk], "wt": [[p["code"], p["metric"], p.get("extra")] for p in (s.get("watch") or {}).get("picks") or []], "wl": (s.get("watch") or {}).get("metricLabel")})
         meta["parts"]["strat_" + mk] = {"date": z["dataDate"], "n": len(L), "empty": empty}
         if empty >= 4: warn.append(f"{'台股' if mk == 'tw' else '美股'}策略有 {empty} 個沒有符合條件的股票")
