@@ -7,7 +7,7 @@
 - `sw.js`：看過的內容先用快取顯示，再到背景檢查新資料；新聞先走網路。
 - `build.py`：把 `out/`、`stock/data`、`news_out/` 與共用股價整理成 `_site/`，舊網址會產生轉址頁。
 - `chain.py`、`src/chain.json`：供應鏈文字與索引。底稿為 [My-TW-Coverage](https://github.com/peterpita-tech/semi_value_chain)（MIT 授權），由 `tools/chain.py` 轉出。
-- `bt.json`：八十五組規則的回測結果（2026/12/25 計算）。台股策略與營收、法人的回測含 2024 年 4 月以前下市的公司。
+- `bt.json`：八十七組規則的回測結果（2026/12/25 計算）。台股策略與營收、法人的回測含 2024 年 4 月以前下市的公司。
 - `../pipeline/rev_tw.parquet`：2017 年起的台股月營收（公開資訊觀測站），之後的月份由程式自動補抓。
 - `serif.woff2`：標題用明體，只含用到的字。新增大量文字後執行 `tools/font.py` 重建。
 

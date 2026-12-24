@@ -1,4 +1,4 @@
-"""精簡回測引擎:等權重、定期換股、隔日開盤成交、可選停損。
+"""精簡回測引擎:等權重、定期換股、隔日開盤成交、可選停損(run);固定格數的突破策略(run_slots)。
 
 規則:
 - 在換股日收盤後算訊號,下一個交易日以「還原開盤價」買進 / 賣出
@@ -20,24 +20,6 @@ def hold_until(entry, exit_):
     state = np.zeros(e.shape[1], bool)
     for t in range(len(e)):
         state = np.where(state, ~x[t], e[t] & ~x[t])
-        out[t] = state
-    return pd.DataFrame(out, entry.index, entry.columns)
-
-
-def hold_until_stop(entry, exit_, price, stop):
-    """同 hold_until,另外收盤跌破進場價 ×(1 − stop)也出場(進場價 = 進場當天收盤)。"""
-    e = entry.fillna(False).to_numpy(bool)
-    x = exit_.reindex(index=entry.index, columns=entry.columns).fillna(False).to_numpy(bool)
-    p = price.reindex(index=entry.index, columns=entry.columns).to_numpy(float)
-    out = np.zeros_like(e)
-    state = np.zeros(e.shape[1], bool)
-    cost = np.full(e.shape[1], np.nan)
-    for t in range(len(e)):
-        stopped = state & (p[t] <= cost * (1 - stop))
-        leave = state & (x[t] | stopped)
-        enter = ~state & e[t] & ~x[t]
-        state = (state & ~leave) | enter
-        cost = np.where(enter, p[t], cost)
         out[t] = state
     return pd.DataFrame(out, entry.index, entry.columns)
 
@@ -137,6 +119,62 @@ def run(signal, adj_open, adj_close, rebalance, start="2019-01-01",
 
     eq = pd.Series(equity, idx)
     return eq, _stats(eq, trades, held)
+
+
+def run_slots(entry, exit_, rank, adj_open, adj_close, start="2019-01-01", slots=10, stop=0.08,
+              gate=None, limit=None, fee=0.001425, tax=0.003):
+    """固定格數的突破策略：每檔投入總資產的 1/slots，買進後不再調整比重，直到出場。
+
+    - 收盤後算訊號，隔天開盤成交；同一天訊號太多時，rank 大的優先
+    - 出場：exit_ 為 True，或收盤跌破進場價 ×（1 − stop），隔天開盤賣出
+    - gate（每日一個 True / False）為 False 的那天，隔天不開新倉
+    - limit：漲跌幅限制（台股 0.1）。開盤就漲停視為買不到，放棄；開盤就跌停視為賣不掉，隔天再賣
+    回傳（淨值, 統計, position, since）：position[t] 是 t 日收盤後決定、隔天會持有的股票；
+    since 是最後一天每檔持股的突破日。
+    """
+    idx = adj_close.index[adj_close.index >= pd.Timestamp(start)]
+    cols = entry.columns.intersection(adj_close.columns)
+    grid = lambda x: x.reindex(index=idx, columns=cols)  # noqa: E731
+    E, X = (grid(x).fillna(False).to_numpy(bool) for x in (entry, exit_))
+    R = grid(rank).fillna(-np.inf).to_numpy(float)
+    O, C = grid(adj_open).to_numpy(float), grid(adj_close).ffill().to_numpy(float)
+    G = np.ones(len(idx), bool) if gate is None else gate.reindex(idx).fillna(False).to_numpy(bool)
+    near = None if limit is None else limit - 0.006           # 差 0.6% 以內就當作漲跌停
+    ranked = lambda t: (lambda c: c[np.argsort(-R[t, c], kind="stable")])(np.flatnonzero(E[t]))  # noqa: E731
+
+    cash, book, trades = 1.0, {}, []
+    equity, held, pos = np.ones(len(idx)), np.zeros(len(idx)), np.zeros(E.shape, bool)
+    for t in range(len(idx)):
+        if t:
+            for j in [j for j, b in book.items() if b["out"]]:
+                p = O[t, j]
+                if not p > 0 or (near and p <= C[t - 1, j] * (1 - near)):
+                    continue
+                b, got = book.pop(j), p * (1 - fee - tax)
+                cash += b["q"] * got
+                trades.append(got / b["cost"] - 1)
+            if G[t - 1] and len(book) < slots:
+                size = (cash + sum(b["q"] * b["last"] for b in book.values())) / slots
+                for j in ranked(t - 1):
+                    p, money = O[t, j], min(size, cash)
+                    if len(book) >= slots or money < size * 0.2:
+                        break
+                    if j in book or not p > 0 or (near and p >= C[t - 1, j] * (1 + near)):
+                        continue
+                    cost = p * (1 + fee)
+                    book[j] = {"q": money / cost, "cost": cost, "stop": p * (1 - stop), "last": p, "out": False, "day": t - 1}
+                    cash -= money
+        for j, b in book.items():
+            b["last"] = C[t, j] if C[t, j] > 0 else b["last"]
+            b["out"] = b["out"] or b["last"] <= b["stop"] or X[t, j]
+        equity[t], held[t] = cash + sum(b["q"] * b["last"] for b in book.values()), len(book)
+        want = [j for j, b in book.items() if not b["out"]]
+        want += [j for j in ranked(t) if j not in book][:max(slots - len(want), 0)] if G[t] else []
+        pos[t, want] = True
+    trades += [b["last"] * (1 - fee - tax) / b["cost"] - 1 for b in book.values()]
+    eq = pd.Series(equity, idx)
+    since = {cols[j]: idx[book[j]["day"]] if j in book else idx[-1] for j in np.flatnonzero(pos[-1])}
+    return eq, _stats(eq, trades, held), pd.DataFrame(pos, idx, cols), pd.Series(since, dtype="datetime64[ns]")
 
 
 def _stats(eq, trades, held):
