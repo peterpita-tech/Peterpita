@@ -15,10 +15,11 @@
 6. 收盤站上樞紐點，但不超過 5%（書中：貼近樞紐點買，不追價）
 7. 成交量 > 50 日均量
 8. 收盤離 52 週高點 5% 以內（書中：樞紐點常落在創新高的位置，上檔沒有套牢賣壓）
+9. 是這一波的第 1~3 個底部（書中：第 1、2 個最好，第 4、5 個經常失敗）
 
 大盤（market）：10 日平均，創 52 週新高的家數多於創新低的家數，才開新倉
 
-2~5 是書上的數字；7 的倍數、8 的 5%、大盤的 10 日平均是自訂門檻（判讀），回測見 atlas/bt.json。
+2~5 與 9 是書上的數字；7 的倍數、8 的 5%、大盤的 10 日平均是自訂門檻（判讀），回測見 atlas/bt.json。
 """
 import numpy as np
 import pandas as pd
@@ -32,12 +33,14 @@ NOISE = 0.02                          # 小於 2% 的回檔不算收縮
 BREAKOUT_VOL = 1.0                    # 突破日量 > 50 日均量 × 1.0
 NEAR_HIGH = 0.05                      # 突破日收盤離 52 週高點 5% 以內
 MAX_CHASE = 0.05                      # 收盤超過樞紐點 5% 就不追
+MAX_BASE_NO = 3                       # 只做這一波的前 3 個底部
 SLOTS, STOP = 10, 0.08                # 最多 10 檔，每檔 10%；虧損 8% 出場
 RULES = ["符合趨勢樣板 8 條件：均線多頭排列、200 日均線上升、離 52 週高點 25% 以內、相對強度（RS）70 以上",
          "底部 3~65 週，第一次回檔 10~35%，收縮 2~6 次，一次比一次小",
          "最後一次收縮的平均量低於 50 日均量",
          "收盤突破樞紐點（最後一次收縮的高點），成交量高於 50 日均量，而且沒有超過樞紐點 5%",
          "突破時離 52 週高點 5% 以內",
+         "這一波的第 1~3 個底部，從最近一次跌破 200 日均線算起",
          "大盤：創 52 週新高的家數多於新低（10 日平均）才進場"]
 
 
@@ -93,11 +96,13 @@ def contractions(h, l, t):
 def detect(high, low, volume, candidates):
     """在 candidates 為 True 的日子判定底部。
 
-    回傳 dict：setup（bool）、pivot（樞紐點）、vol50、desc（最後一天的收縮描述，Series）。
+    回傳 dict：setup（bool）、pivot（樞紐點）、vol50、desc（最後一天的收縮描述，Series），
+    以及不論條件是否齊全、只要有底部就記錄的 start（底部起點的位置）與 line（當時的樞紐點），用來數第幾個底部。
     """
     vol50 = volume.rolling(50).mean()
     shape = high.shape
-    setup, pivot = np.zeros(shape, bool), np.full(shape, np.nan)
+    setup = np.zeros(shape, bool)
+    pivot, start, line = (np.full(shape, np.nan) for _ in range(3))
     # Yahoo 偶爾缺幾天（台股常見）：高低價沿用前值，避免整段底部因一天缺資料被跳過
     H, L = (x.ffill(limit=10).to_numpy(float) for x in (high, low))
     V, V50 = volume.to_numpy(float), vol50.to_numpy(float)
@@ -111,6 +116,8 @@ def detect(high, low, volume, candidates):
             r = contractions(h, l, t)
             cs = r[1] if r else []
             n = len(cs)
+            if n:
+                start[t, k], line[t, k] = r[0], h[cs[-1][0]]
             ok = [True, r is not None, MIN_CONTRACTIONS <= n <= MAX_CONTRACTIONS,
                   n > 0 and DEPTH_RANGE[0] <= cs[0][1] <= DEPTH_RANGE[1],
                   n > 0 and bool(np.nanmean(v[cs[-1][0]:t + 1]) < v50[t])]
@@ -125,7 +132,31 @@ def detect(high, low, volume, candidates):
                 desc[high.columns[k]] = "→".join(f"{d * 100:.0f}%" for _, d in cs) + f"，{(t - r[0]) / 5:.0f} 週"
     print("[vcp] 最新一天：" + " → ".join(f"{k} {n}" for k, n in funnel.items()), flush=True)
     frame = lambda a: pd.DataFrame(a, high.index, high.columns)  # noqa: E731
-    return {"setup": frame(setup), "pivot": frame(pivot), "vol50": vol50, "desc": pd.Series(desc, dtype=object)}
+    return {"setup": frame(setup), "pivot": frame(pivot), "start": frame(start), "line": frame(line), "vol50": vol50,
+            "desc": pd.Series(desc, dtype=object)}
+
+
+def base_number(adj, candidates, v):
+    """每次突破是這一波的第幾個底部：從最近一次收盤跌破 200 日均線算起，突破過幾個不同起點的底部。
+
+    回傳（每天突破時的次序, 最後一天若突破會是第幾個）。
+    """
+    cross = (candidates & (adj > v["line"].shift(1))).to_numpy(bool)
+    start, today = v["start"].shift(1).to_numpy(float), v["start"].iloc[-1].to_numpy(float)
+    below = (adj < adj.rolling(200).mean()).to_numpy(bool)
+    stage = np.maximum.accumulate(np.where(below, np.arange(len(adj))[:, None], -1), axis=0)
+    no, nxt = np.zeros(adj.shape, int), np.ones(adj.shape[1], int)
+    for k in np.flatnonzero(cross.any(axis=0)):
+        n, prev, st = 0, None, None
+        for t in np.flatnonzero(cross[:, k]):
+            if stage[t, k] != st:
+                n, prev, st = 0, None, stage[t, k]
+            if start[t, k] != prev:
+                n, prev = n + 1, start[t, k]
+            no[t, k] = n
+        if stage[-1, k] == st:
+            nxt[k] = n + (today[k] != prev)
+    return pd.DataFrame(no, adj.index, adj.columns), pd.Series(nxt, adj.columns)
 
 
 def breakout(adj, high, volume, v):
@@ -142,17 +173,18 @@ def strategy(D, adj_open, liquid, start, growth=None, limit=None, fee=0.0, tax=0
     tt = trend_template(D.adj, D.high, D.low, D.rs) & liquid
     v = detect(D.high, D.low, D.volume, tt)
     hi, lo = market(D.high, D.low, liquid)
+    no, nxt = base_number(D.adj, tt, v)
     eq, stats, position, since = bt.run_slots(
-        tt & breakout(D.adj, D.high, D.volume, v), D.adj < D.adj.rolling(50).mean(), D.rs, adj_open, D.adj,
+        tt & breakout(D.adj, D.high, D.volume, v) & (no <= MAX_BASE_NO), D.adj < D.adj.rolling(50).mean(), D.rs, adj_open, D.adj,
         start=start, slots=SLOTS, stop=STOP, gate=hi > lo, limit=limit, fee=fee, tax=tax)
-    # 觀察名單：底部已完成、離樞紐點 5% 以內，而且樞紐點本身就在 52 週高點附近
+    # 觀察名單：底部已完成、離樞紐點 5% 以內、樞紐點本身就在 52 週高點附近，而且是前 3 個底部
     gap = D.adj / v["pivot"] - 1
-    watch = v["setup"] & (gap > -0.05) & (v["pivot"] > D.high.rolling(252).max() * (1 - NEAR_HIGH))
+    watch = v["setup"] & (gap > -0.05) & (v["pivot"] > D.high.rolling(252).max() * (1 - NEAR_HIGH)) & (nxt <= MAX_BASE_NO)
     a, b = hi.iloc[-1], lo.iloc[-1]
     note = f"近 10 日平均每天有 {a:.0f} 家創 52 週新高、{b:.0f} 家創新低，" + ("大盤條件符合。" if a > b else "大盤條件不符合，這套規則暫時不進場。")
     day = pd.DataFrame([since.map(pd.Timestamp.toordinal)], index=position.index[-1:]).reindex(columns=position.columns)
-    more = v["desc"] if growth is None else pd.Series(
-        {c: d + (f"，營收年增 {growth[c]:+.0f}%" if np.isfinite(growth.get(c, np.nan)) else "") for c, d in v["desc"].items()}, dtype=object)
+    grow = lambda c: f"，營收年增 {growth[c]:+.0f}%" if growth is not None and np.isfinite(growth.get(c, np.nan)) else ""  # noqa: E731
+    more = pd.Series({c: f"{d}，第 {nxt[c]} 個底部{grow(c)}" for c, d in v["desc"].items()}, dtype=object)
     return position, "D", {"result": (eq, stats), "note": note}, \
         ("突破日", day, lambda x: f"{pd.Timestamp.fromordinal(int(x)):%m/%d}", False), \
         {"frame": watch, "metric": ("距樞紐點", gap * 100, "{:+.1f}%", False), "extra": ("收縮", more)}
