@@ -31,6 +31,7 @@ _PEER_CACHE = {}
 PEER_OVERRIDE = {}   # tickers.csv 第三欄:自訂同業(以 | 分隔)
 GROUP_OVERRIDE = {}  # tickers.csv 第四欄:族群代號(見 GROUPS)
 _TR_CACHE = {}
+FILLED = []           # 這份有幾檔的最後一天是補上的(印在 log)
 
 # 各族群常態合理前瞻本益比(Forward P/E)區間;網頁 index.html 有同一份表與說明
 GROUPS = {
@@ -181,6 +182,41 @@ def row(df, *names):
     return {}
 
 
+def fill_last_bar(t, h):
+    """Yahoo 收盤後數小時內,日 K 的最後一天可能還是空的,但報價欄位已有收盤價。
+    報價日期比最後一根 K 棒新、且那天已收盤時:先重抓近 5 日;仍缺就用報價的高低收量加上當天 5 分 K 的開盤價補上。"""
+    import pandas as pd
+    try:
+        m = t.get_history_metadata() or {}
+        tz, ts, px = m.get("exchangeTimezoneName"), m.get("regularMarketTime"), num(m.get("regularMarketPrice"))
+        if not (tz and ts and px):
+            return h
+        ts = pd.Timestamp(ts) if isinstance(ts, (pd.Timestamp, dt.datetime)) else pd.Timestamp(int(ts), unit="s", tz="UTC")
+        day = ts.tz_convert(tz).date()
+        if h.index[-1].date() >= day:
+            return h
+        done = dt.time(13, 35) if tz == "Asia/Taipei" else dt.time(16, 0)
+        if pd.Timestamp.now(tz=tz) < pd.Timestamp.combine(day, done).tz_localize(tz):   # 盤中不補
+            return h
+        d = t.history(period="5d", interval="1d", auto_adjust=False).dropna(subset=["Close"])
+        d = d[[x.date() > h.index[-1].date() for x in d.index]]
+        if not d.empty and d.index[-1].date() >= day:
+            FILLED.append("重抓")
+            return pd.concat([h, d.reindex(columns=h.columns)])
+        q = t.history(period="1d", interval="5m", auto_adjust=False).dropna(subset=["Close"])
+        q = q[[x.date() == day for x in q.index]]
+        hi, lo = num(m.get("regularMarketDayHigh")), num(m.get("regularMarketDayLow"))
+        if q.empty or not (hi and lo):
+            return h
+        v = {c: 0.0 for c in h.columns} | {"Open": min(max(float(q["Open"].iloc[0]), lo), hi), "High": hi, "Low": lo, "Close": px,
+                                         "Adj Close": px, "Volume": num(m.get("regularMarketVolume")) or float(q["Volume"].sum())}
+        FILLED.append("報價補")
+        return pd.concat([h, pd.DataFrame([v], index=pd.DatetimeIndex([pd.Timestamp(day).tz_localize(tz)])).reindex(columns=h.columns)])
+    except Exception as e:  # noqa: BLE001
+        print(f"  補最後一天失敗:{str(e)[:100]}", flush=True)
+        return h
+
+
 def history(t):
     """回傳 (近 3 年 K 線, 近 80 個交易日還原股利後的價量表);後者給籌碼結構用,兩者來自同一次下載。"""
     import pandas as pd
@@ -188,6 +224,9 @@ def history(t):
     if h is None or h.empty:
         return [], None
     h = h.dropna(subset=["Close"])
+    if h.empty:
+        return [], None
+    h = fill_last_bar(t, h)
     idx = pd.DatetimeIndex(h.index).tz_localize(None).normalize()
     a = h.set_axis(idx)[~idx.duplicated(keep="last")].dropna(subset=["Open", "High", "Low"]).iloc[-80:]
     f = (a["Adj Close"] / a["Close"]).fillna(1.0) if "Adj Close" in a else 1.0
@@ -1315,6 +1354,8 @@ def run_list(todo, names, dumps=()):
                 if hung % 8 == 0:   # 卡住的執行緒占滿就換新的執行緒池
                     pool = ThreadPoolExecutor(WORKERS + 8)
     pool.shutdown(wait=False, cancel_futures=True)
+    if FILLED:
+        print(f"[stock] 最後一天日 K 原本缺漏、已補上:{len(FILLED)} 檔(重抓 {FILLED.count('重抓')}、報價補 {FILLED.count('報價補')})", flush=True)
     return ok, fail
 
 
@@ -1348,6 +1389,9 @@ def merge(keep_watch):
         r["tr"] = r["trD"] = r["chip"] = None
     if behind:
         print(f"::warning::{len(behind)} 檔價格落後同市場超過 3 天,篩選表不顯示趨勢與籌碼", flush=True)
+    for mk, last in newest.items():
+        n1 = sum(1 for r in rows.values() if r["mkt"] == mk and r["last"] < last)
+        print(f"[stock] {mk} 最新交易日 {EPOCH + dt.timedelta(days=last)},未跟上 {n1} 檔", flush=True)
     rank_chips(rows.values())
     by_ind = {}
     for r in rows.values():
