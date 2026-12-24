@@ -25,6 +25,7 @@ on:
       - "gann/**"
       - "stock/index.html"
       - "broker/**"
+      - "books/**"
       - ".github/workflows/zsigma-us.yml"
 
 permissions:
@@ -173,7 +174,7 @@ jobs:
           STRAT: ${{ hashFiles('strategies/策略選股.html') != '' && 'success' || 'missing' }}
           STRAT_US: ${{ hashFiles('strategies-us/策略選股_美股.html') != '' && 'success' || 'missing' }}
         run: |
-          mkdir -p _site/tw _site/news _site/strategies _site/strategies-us _site/patterns _site/sn _site/gann _site/stock _site/broker
+          mkdir -p _site/tw _site/news _site/strategies _site/strategies-us _site/patterns _site/sn _site/gann _site/stock _site/broker _site/books
           touch _site/.nojekyll
           if [ "$US" = success ]; then
             cp "zsigma-us/籌碼結構掃描_美股.html" _site/index.html
@@ -210,6 +211,7 @@ jobs:
           else
             curl -fsSL "$SITE/strategies-us/" -o _site/strategies-us/index.html || cp strategies-us/index.html _site/strategies-us/index.html
           fi
+          cp books/index.html _site/books/index.html
           cp gann/index.html _site/gann/index.html
           if [ -f gann/data.json ]; then cp gann/data.json _site/gann/data.json
           else curl -fsSL "$SITE/gann/data.json" -o _site/gann/data.json || echo "::warning::甘乃準指標資料不存在"; fi
