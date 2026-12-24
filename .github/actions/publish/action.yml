@@ -1,0 +1,54 @@
+name: 組站並發布
+description: full 用所有資料重新組站；news 只換掉新聞、指標與公告
+inputs:
+  mode:
+    default: full
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/setup
+    - uses: actions/cache/restore@v4
+      with: { path: news_out, key: "news-${{ github.run_id }}", restore-keys: news- }
+
+    # ---- 只換新聞：拿上次組好的站
+    - if: inputs.mode == 'news'
+      id: site
+      uses: actions/cache/restore@v4
+      with: { path: _site, key: "site-${{ github.run_id }}", restore-keys: site- }
+    - if: inputs.mode == 'news' && steps.site.outputs.cache-matched-key != ''
+      shell: bash
+      run: python atlas/build.py --dst _site --news
+    - if: inputs.mode == 'news' && steps.site.outputs.cache-matched-key == ''
+      shell: bash
+      run: echo "::notice::還沒有組好的站，等「每日盤後」發布"
+
+    # ---- 完整組站：檔數不足或日期倒退會在這裡失敗，網站維持前一版
+    - if: inputs.mode == 'full'
+      uses: actions/cache/restore@v4
+      with: { path: pipeline/.state/px_tw.parquet, key: "px-tw-${{ github.run_id }}", restore-keys: px-tw- }
+    - if: inputs.mode == 'full'
+      uses: actions/cache/restore@v4
+      with: { path: pipeline/.state/px_us.parquet, key: "px-us-${{ github.run_id }}", restore-keys: px-us- }
+    - if: inputs.mode == 'full'
+      uses: actions/cache/restore@v4
+      with: { path: out/tw, key: "out-tw-${{ github.run_id }}", restore-keys: out-tw- }
+    - if: inputs.mode == 'full'
+      uses: actions/cache/restore@v4
+      with: { path: out/us, key: "out-us-${{ github.run_id }}", restore-keys: out-us- }
+    - if: inputs.mode == 'full'
+      uses: actions/cache/restore@v4
+      with: { path: stock/data, key: "stock-out-${{ github.run_id }}", restore-keys: stock-out- }
+    - if: inputs.mode == 'full'
+      shell: bash
+      run: |
+        mv out/tw/* out/us/* out/ && cp out/tw_names.json pipeline/.state/
+        python atlas/build.py --dst _site
+    - if: inputs.mode == 'full'
+      uses: actions/cache/save@v4
+      with: { path: _site, key: "site-${{ github.run_id }}-${{ github.run_attempt }}" }
+
+    - if: inputs.mode == 'full' || steps.site.outputs.cache-matched-key != ''
+      uses: actions/upload-pages-artifact@v3
+      with: { path: _site }
+    - if: inputs.mode == 'full' || steps.site.outputs.cache-matched-key != ''
+      uses: actions/deploy-pages@v4

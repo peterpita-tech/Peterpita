@@ -1,0 +1,104 @@
+name: 基本面
+run-name: 基本面 ${{ inputs.only || inputs.market }}
+
+# 財報、估值倍數、市場預估、月營收、個股新聞。分 20 份平行抓，抓不到的沿用上一版。
+on:
+  workflow_dispatch:
+    inputs:
+      market: { type: choice, options: [all, tw, us], default: all }
+      only: { description: "只重抓這幾檔，例：NVDA, 2330.TW", default: "" }
+  schedule:
+    - cron: "10 10 * * 1-5"   # 台股
+    - cron: "10 23 * * 1-5"   # 美股
+  push:
+    branches: [main, "claude/relaxed-wozniak-nvxtgu"]
+    paths: ["pipeline/stock.py", "pipeline/watch.csv", ".github/workflows/fund.yml"]
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: fund-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  only:
+    if: inputs.only != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - uses: actions/cache/restore@v4
+        with: { path: stock/data, key: "stock-out-${{ github.run_id }}", restore-keys: stock-out- }
+      - run: python pipeline/stock.py --only "${{ inputs.only }}"
+      - uses: actions/cache/save@v4
+        with: { path: stock/data, key: "stock-out-${{ github.run_id }}" }
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh workflow run daily.yml --ref "${{ github.ref_name }}" -f market=build
+
+  plan:
+    if: inputs.only == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      shards: ${{ steps.p.outputs.shards }}
+      market: ${{ steps.p.outputs.market }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - uses: actions/cache/restore@v4
+        with: { path: stock/data, key: "stock-out-${{ github.run_id }}", restore-keys: stock-out- }
+      - id: p
+        env: { M: "${{ inputs.market }}" }
+        run: |
+          case "${{ github.event.schedule }}" in "10 10 * * 1-5") M=tw;; "10 23 * * 1-5") M=us;; esac
+          echo "market=${M:-all}" >> "$GITHUB_OUTPUT"; python pipeline/stock.py --plan 20 --market "${M:-all}"
+      - uses: actions/upload-artifact@v4
+        with: { name: universe, path: stock/data/universe.json, retention-days: 2 }
+
+  shard:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    strategy:
+      fail-fast: false
+      max-parallel: 18
+      matrix:
+        i: ${{ fromJSON(needs.plan.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - uses: actions/cache/restore@v4
+        with: { path: pipeline/.state/px_tw.parquet, key: "px-tw-${{ github.run_id }}", restore-keys: px-tw- }
+      - uses: actions/cache/restore@v4
+        with: { path: pipeline/.state/px_us.parquet, key: "px-us-${{ github.run_id }}", restore-keys: px-us- }
+      - uses: actions/cache/restore@v4
+        with: { path: stock/data, key: "stock-out-${{ github.run_id }}", restore-keys: stock-out- }
+      - run: mkdir -p stock/data && mv stock/data stock/prev && mkdir stock/data   # 上一版另外放，轉折點的新聞可以沿用
+      - uses: actions/download-artifact@v4
+        with: { name: universe, path: stock/data }
+      - env: { PREV_DIR: stock/prev }
+        run: timeout 160m python pipeline/stock.py --shard "${{ matrix.i }}/20" || echo "::warning::第 ${{ matrix.i }} 份未完整結束"
+      - run: rm -f stock/data/universe.json
+      - uses: actions/upload-artifact@v4
+        with: { name: "shard-${{ matrix.i }}", path: stock/data/, retention-days: 2, if-no-files-found: ignore }
+
+  merge:
+    needs: [plan, shard]
+    if: always() && needs.plan.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - uses: actions/cache/restore@v4
+        with: { path: stock/data, key: "stock-out-${{ github.run_id }}", restore-keys: stock-out- }
+      - uses: actions/download-artifact@v4
+        with: { pattern: "shard-*", path: stock/data, merge-multiple: true }
+      - run: python pipeline/stock.py --merge && du -sh stock/data
+      - uses: actions/cache/save@v4
+        with: { path: stock/data, key: "stock-out-${{ github.run_id }}" }
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh workflow run daily.yml --ref "${{ github.ref_name }}" -f market=build

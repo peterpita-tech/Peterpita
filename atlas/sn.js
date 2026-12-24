@@ -85,7 +85,7 @@ async function snAddTicker(i){
     snMsgSet(i, "送出中…");
     const repo = await snGH("");
     const t = Date.now();
-    await snGH("/actions/workflows/sn.yml/dispatches", {method:"POST", body: JSON.stringify({ref: repo.default_branch, inputs:{add: name ? `${k} ${name}` : k, remove:""}})});
+    await snGH("/actions/workflows/daily.yml/dispatches", {method:"POST", body: JSON.stringify({ref: repo.default_branch, inputs:{add: name ? `${k} ${name}` : k}})});
     SN_PENDING[k] = {t, name}; localStorage.setItem("sn_pending", JSON.stringify(SN_PENDING));
     snSlotMsg(i); snPoll();
   }catch(e){ snMsgSet(i, `<span class="dn">${esc(e.message==="NO_TOKEN"?"請先設定 GitHub 權杖":e.message)}</span>`); }
@@ -98,7 +98,7 @@ async function snPollOnce(){
   if(!codes.length) return;
   try{
     const nm = await (await fetch("data/m.json", {cache:"no-store"})).json();
-    const have = new Set(nm.s.map((x,i)=>nm.c[i] || x.split(".")[0]));
+    const have = new Set(nm.s.flatMap((x,i)=>[nm.c[i] || x.split(".")[0], x]));
     const done = codes.filter(k=>have.has(k));
     if(done.length){
       M = nm; prep(); const old = SNLIB; snLoadLib(); for(const k in old) if(old[k].px && SNLIB[k]) SNLIB[k].px = old[k].px;
@@ -110,7 +110,7 @@ async function snPollOnce(){
   }catch(_){}
   // 失敗偵測:看「SN 新增標的」最近的執行結果
   try{
-    const runs = await snGH("/actions/workflows/sn.yml/runs?per_page=10");
+    const runs = await snGH("/actions/workflows/daily.yml/runs?event=workflow_dispatch&per_page=10");
     for(const k of Object.keys(SN_PENDING)){
       const p = SN_PENDING[k]; if(p.err) continue;
       const r = runs.workflow_runs.find(r => Date.parse(r.created_at) >= p.t - 60000 && (r.display_title||"").toUpperCase().includes(k));

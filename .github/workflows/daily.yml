@@ -1,0 +1,175 @@
+name: 每日盤後
+run-name: 每日盤後 ${{ inputs.add || inputs.market }}
+
+# 股價抓一次，籌碼、K 線型態、策略、甘乃準都用同一份，然後組站發布。
+# 平常由 hourly.yml 在收盤後準時觸發；下面的排程只是備援（GitHub 的排程常晚好幾個小時）。
+on:
+  workflow_dispatch:
+    inputs:
+      market:
+        description: "auto 會自己判斷；build 只重新組站"
+        type: choice
+        options: [auto, tw, us, all, gann, build]
+        default: auto
+      add:
+        description: "新增個股資料以外的標的，例：7203.T 豐田"
+        default: ""
+  schedule:
+    - cron: "25 8,12 * * 1-5"
+    - cron: "55 22 * * 1-5"
+    - cron: "25 1 * * 2-6"
+  push:
+    branches: [main, "claude/relaxed-wozniak-nvxtgu"]
+    paths: ["pipeline/**", "atlas/**", "books/**", "portfolio/**", "broker/**", ".github/workflows/daily.yml", ".github/actions/**"]
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: daily-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      markets: ${{ steps.p.outputs.markets }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 2 }
+      - run: pip install -q requests
+      - id: p
+        env: { M: "${{ inputs.market }}", ADD: "${{ inputs.add }}" }
+        run: |
+          case "${{ github.event_name }}" in
+            push) # 只改網頁或筆記時直接組站，兩三分鐘就能上線
+              if git diff --name-only HEAD^ HEAD | grep -qE '^pipeline/(px|chips|patterns|candles|strat|vcp|backtest|free_data|sec_data|gann|common)|^\.github/'; then M=all; else M=build; fi ;;
+            schedule) M=auto ;;
+          esac
+          [ -n "$ADD" ] && M=build
+          case "$M" in
+            tw|us|gann) echo "markets=[\"$M\"]" >> "$GITHUB_OUTPUT" ;;
+            all) echo 'markets=["tw","us"]' >> "$GITHUB_OUTPUT" ;;
+            build) echo 'markets=[]' >> "$GITHUB_OUTPUT" ;;
+            *) python pipeline/due.py ;;
+          esac
+          tail -1 "$GITHUB_OUTPUT"
+
+  add:
+    needs: plan
+    if: inputs.add != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - uses: actions/cache/restore@v4
+        with: { path: pipeline/.state/px_tw.parquet, key: "px-tw-${{ github.run_id }}", restore-keys: px-tw- }
+      - uses: actions/cache/restore@v4
+        with: { path: pipeline/.state/px_us.parquet, key: "px-us-${{ github.run_id }}", restore-keys: px-us- }
+      - uses: actions/cache/restore@v4
+        with: { path: out/tw, key: "out-tw-${{ github.run_id }}", restore-keys: out-tw- }
+      - uses: actions/cache/restore@v4
+        with: { path: out/us, key: "out-us-${{ github.run_id }}", restore-keys: out-us- }
+      - id: a
+        env: { ADD: "${{ inputs.add }}" }
+        run: |
+          python pipeline/add.py "$ADD" | tee /tmp/a.txt
+          for m in $(sed -n 's/^markets=//p' /tmp/a.txt); do OUT_DIR=out/$m python pipeline/chips.py $m; done
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add pipeline/extra.csv && { git diff --cached --quiet || { git commit -q -m "新增標的：${{ inputs.add }}" && git push -q; }; }
+      - uses: actions/cache/save@v4
+        with: { path: pipeline/.state/px_tw.parquet, key: "px-tw-${{ github.run_id }}" }
+      - uses: actions/cache/save@v4
+        with: { path: pipeline/.state/px_us.parquet, key: "px-us-${{ github.run_id }}" }
+      - uses: actions/cache/save@v4
+        with: { path: out/tw, key: "out-tw-${{ github.run_id }}" }
+      - uses: actions/cache/save@v4
+        with: { path: out/us, key: "out-us-${{ github.run_id }}" }
+
+  market:
+    needs: plan
+    if: needs.plan.outputs.markets != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        mk: ${{ fromJSON(needs.plan.outputs.markets) }}
+    name: ${{ matrix.mk }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      MK: ${{ matrix.mk == 'us' && 'us' || 'tw' }}
+      MOPS_CACHE: strategies/.cache
+      SEC_CACHE: strategies-us/.cache
+      SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "OUT_DIR=$GITHUB_WORKSPACE/out/$MK" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/setup
+      - uses: actions/cache/restore@v4
+        with: { path: "pipeline/.state/px_${{ env.MK }}.parquet", key: "px-${{ env.MK }}-${{ github.run_id }}", restore-keys: "px-${{ env.MK }}-" }
+      # 先放回上一次的結果；哪一步失敗，就沿用那一步的前一版
+      - uses: actions/cache/restore@v4
+        with: { path: "out/${{ env.MK }}", key: "out-${{ env.MK }}-${{ github.run_id }}", restore-keys: "out-${{ env.MK }}-" }
+      - if: matrix.mk == 'us'
+        uses: actions/cache/restore@v4
+        with: { path: stock/data, key: "stock-out-${{ github.run_id }}", restore-keys: stock-out- }
+      - if: matrix.mk == 'tw'
+        uses: actions/cache/restore@v4
+        with: { path: strategies/.cache, key: "strat-cache-${{ github.run_id }}", restore-keys: strat-cache- }
+      - if: matrix.mk == 'us'
+        uses: actions/cache/restore@v4
+        with: { path: strategies-us/.cache, key: "sec-cache-${{ github.run_id }}", restore-keys: sec-cache- }
+
+      - name: 股價
+        if: matrix.mk != 'gann'
+        run: |
+          mkdir -p "$OUT_DIR" pipeline/.state; [ -f "$OUT_DIR/tw_names.json" ] && cp "$OUT_DIR/tw_names.json" pipeline/.state/
+          python pipeline/px.py $MK
+          [ $MK = tw ] && cp pipeline/.state/tw_names.json "$OUT_DIR/" || true
+      - if: matrix.mk != 'gann'
+        uses: actions/cache/save@v4
+        with: { path: "pipeline/.state/px_${{ env.MK }}.parquet", key: "px-${{ env.MK }}-${{ github.run_id }}-${{ github.run_attempt }}" }
+      - name: 籌碼與趨勢
+        if: matrix.mk != 'gann'
+        run: python pipeline/chips.py $MK
+      - name: K 線型態
+        if: matrix.mk == 'tw'
+        continue-on-error: true
+        run: python pipeline/patterns.py
+      - name: 策略
+        if: matrix.mk != 'gann'
+        continue-on-error: true
+        timeout-minutes: 40
+        run: python pipeline/strat_$MK.py
+      - name: 甘乃準
+        if: env.MK == 'tw'
+        continue-on-error: true
+        run: mkdir -p "$OUT_DIR" && python pipeline/gann.py
+
+      - uses: actions/cache/save@v4
+        with: { path: "out/${{ env.MK }}", key: "out-${{ env.MK }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.mk }}" }
+      - if: matrix.mk == 'tw' && always()
+        uses: actions/cache/save@v4
+        with: { path: strategies/.cache, key: "strat-cache-${{ github.run_id }}-${{ github.run_attempt }}" }
+      - if: matrix.mk == 'us' && always()
+        uses: actions/cache/save@v4
+        with: { path: strategies-us/.cache, key: "sec-cache-${{ github.run_id }}-${{ github.run_attempt }}" }
+
+  publish:
+    needs: [plan, add, market]
+    # 排程檢查後沒有要更新的，就不用重新發布
+    if: ${{ always() && needs.plan.result == 'success' && needs.add.result != 'failure' && !(needs.plan.outputs.markets == '[]' && (github.event_name == 'schedule' || inputs.market == 'auto') && inputs.add == '') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency: { group: pages, cancel-in-progress: false }
+    environment: { name: github-pages }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ github.ref }}" }
+      - uses: ./.github/actions/publish
