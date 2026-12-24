@@ -6,7 +6,7 @@
 <title>個股分析：美股與台股全市場</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;500;600;700;900&display=swap" rel="stylesheet">
+<!-- Noto Serif TC 由最下方的 loadFont() 在第一檔資料出現後才載入(約 1.8 MB),不和資料搶頻寬 -->
 <style>
   :root{
     --ink:#0b0e14; --ink2:#10141d; --card:#131823; --card2:#191f2c; --rule:#232a3a; --rule2:#2f3748;
@@ -404,8 +404,16 @@ const METHODS = [["pe","本益比法","Forward P/E"],["ev","EV／EBIT","企業�
 const MNAME = Object.fromEntries(METHODS.map(m=>[m[0], m[1]]));
 
 // ------------------------------------------------------------------ 載入與搜尋
-async function loadIndex(){
-  INDEX = await (await fetch("data/index.json?t="+Date.now(), {cache:"no-store"})).json();
+// 資料檔用瀏覽器快取:每次仍向伺服器確認版本(no-cache),沒更新就回 304、不重新下載;fresh 用於等待新標的時強制重抓
+const getData = (f, fresh) => fetch("data/"+f+(fresh ? "?t="+Date.now() : ""), {cache: fresh ? "no-store" : "no-cache"});
+// 開頁時先猜第一檔的檔名,和全市場摘要同時下載
+const PRE = {};
+function prefetchFirst(h){
+  const c = String(h||"").trim().toUpperCase(), f = /^\d{4}$/.test(c) ? c+".TW.json" : /^[A-Z]{1,5}$/.test(c) ? c+".json" : "";
+  if(f){ PRE.file = f; PRE.p = getData(f).catch(()=>null); }
+}
+async function loadIndex(fresh){
+  INDEX = await (await getData("index.json", fresh)).json();
   for(const t of INDEX.tickers) if(t.chip) CHIP_K.forEach((k,i)=>{ t[k] = t.chip[i]; });
   const n = INDEX.tickers.length, us = INDEX.tickers.filter(t=>t.mkt==="美股").length;
   $("meta").textContent = `美股 ${us.toLocaleString()} 檔 · 台股 ${(n-us).toLocaleString()} 檔 · 更新 ${INDEX.updated}`;
@@ -455,7 +463,9 @@ async function load(q){
   $("addMsg").innerHTML = "";
   if(!t) return offerAdd(q);
   if(location.hash.slice(1)!==t.code) history.replaceState(null, "", "#"+t.code);
-  D = await (await fetch("data/"+t.file+"?t="+Date.now(), {cache:"no-store"})).json();
+  let res = PRE.file===t.file ? await PRE.p : null; PRE.file = null;
+  if(!res || !res.ok) res = await getData(t.file);
+  D = await res.json();
   D.watch = t.watch; D.score = t.score;
   prep(D); initState(D); $("main").classList.remove("hide"); renderAll();
   document.title = `${D.code} ${D.name}｜個股分析`;
@@ -1332,7 +1342,7 @@ function offerAdd(q){
   };
 }
 function poll(k, t0){
-  setTimeout(async ()=>{ try{ await loadIndex(); if(findTicker(k)){ $("addMsg").textContent = `✅ ${k} 已加入`; return load(k); } }catch(_){}
+  setTimeout(async ()=>{ try{ await loadIndex(true); if(findTicker(k)){ $("addMsg").textContent = `✅ ${k} 已加入`; return load(k); } }catch(_){}
     if(Date.now()-t0 > 15*60000){ $("addMsg").innerHTML = `<span class="err">${esc(k)} 等太久，可能代碼不存在，請到 GitHub Actions 查看</span>`; return; }
     poll(k, t0); }, 20000);
 }
@@ -1717,9 +1727,15 @@ $("ppt").onclick = () => makePPT("green");
 // ------------------------------------------------------------------ 事件與啟動
 window.addEventListener("hashchange", ()=>{ const h = decodeURIComponent(location.hash.slice(1)); if(h && !/^s\d$/.test(h) && (!D || h!==D.code)) { load(h); window.scrollTo({top:0, behavior:"smooth"}); } });
 document.querySelectorAll("#range button").forEach(b=>b.onclick=()=>{ document.querySelectorAll("#range button").forEach(x=>x.classList.toggle("on",x===b)); RANGE = +b.dataset.n; if(D) drawChart(); });
+function loadFont(){
+  const l = document.createElement("link"); l.rel = "stylesheet";
+  l.href = "https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;500;600;700;900&display=swap";
+  document.head.appendChild(l);
+}
 (async()=>{
-  try{ await loadIndex(); const h = decodeURIComponent(location.hash.slice(1)); await load(h && !/^s\d$/.test(h) ? h : (findTicker("NVDA") ? "NVDA" : INDEX.tickers[0].code)); }
+  try{ const h = decodeURIComponent(location.hash.slice(1)); prefetchFirst(h && !/^s\d$/.test(h) ? h : "NVDA"); await loadIndex(); await load(h && !/^s\d$/.test(h) ? h : (findTicker("NVDA") ? "NVDA" : INDEX.tickers[0].code)); }
   catch(e){ $("meta").innerHTML = `<span class="err">資料讀取失敗：${esc(e.message)}</span>`; console.error(e); }
+  finally{ loadFont(); }
 })();
 </script>
 </body>
