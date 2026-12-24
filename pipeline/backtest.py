@@ -4,7 +4,7 @@
 - 在換股日收盤後算訊號,下一個交易日以「還原開盤價」買進 / 賣出
 - 換股日之間買進持有(不再平衡權重);沒選到股票就空手
 - 成本:買進收手續費,賣出收手續費 + 交易稅
-- 停損:持股收盤價跌破進場價 ×(1 − 停損%)當天收盤出場,換到下一個換股日才再進場
+- 停損:持股收盤價跌破進場價 ×(1 − 停損%),隔天開盤出場,到下一個換股日才再進場
 """
 import math
 
@@ -111,8 +111,10 @@ def run(signal, adj_open, adj_close, rebalance, start="2019-01-01",
         if stop_loss:
             hit = np.maximum.accumulate(rel <= 1 - stop_loss, axis=0)
             if hit.any():
-                frozen = rel[np.argmax(hit, axis=0), np.arange(len(sel))]
-                rel = np.where(hit, frozen * (1 - fee - tax), rel)   # 停損當天收盤賣出(扣稅費)後變現金
+                first = np.argmax(hit, axis=0); j = np.arange(len(sel)); at = np.minimum(first + 1, len(rel) - 1)
+                frozen = np.where(first + 1 < len(rel), O[e + at, sel] / entry, rel[-1])   # 收盤確認停損，隔天開盤賣出
+                frozen = np.where(np.isfinite(frozen), frozen, rel[first, j])
+                rel = np.where(hit, frozen * (1 - fee - tax), rel)   # 停損賣出(扣稅費)後變現金
                 stopped = hit[-1]
         equity[e:nxt] = cash + a * np.nansum(np.where(np.isfinite(rel), rel, 1.0), axis=1)
         held[e:nxt] = len(sel)

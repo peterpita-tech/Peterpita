@@ -83,11 +83,15 @@ def complete_days(close):
 
 
 # ---------------------------------------------------------------- monthly revenue
-def _revenue_page(mkt, roc_y, m):
-    path = CACHE / "rev" / f"{mkt}_{roc_y}_{m:02d}.pkl"
+SEED = Path(__file__).resolve().parent / "rev_tw.parquet"      # 2017 年起的月營收（公開資訊觀測站），不用每次重抓
+
+
+def _revenue_page(mkt, roc_y, m, kind=0):
+    """kind 0 = 本國公司,1 = 外國公司來台上市(KY)"""
+    path = CACHE / "rev2" / f"{mkt}{kind}_{roc_y}_{m:02d}.pkl"
     if path.exists():
         return pd.read_pickle(path)
-    r = _get(f"{MOPS}/nas/t21/{mkt}/t21sc03_{roc_y}_{m}_0.html")
+    r = _get(f"{MOPS}/nas/t21/{mkt}/t21sc03_{roc_y}_{m}_{kind}.html")
     if r is None:
         return None
     r.encoding = "big5hkscs"
@@ -106,10 +110,10 @@ def _revenue_page(mkt, roc_y, m):
         t.columns = cols
         code_c = next(c for c in cols if "代號" in c)
         rev_c = next(c for c in cols if "當月營收" in c and "累計" not in c)
-        yoy_c = next(c for c in cols if "去年同月" in c)
+        ly_c = next(c for c in cols if "去年當月" in c)
         t = t[t[code_c].astype(str).str.match(r"^\d{4}$")]
         rows.append(pd.DataFrame({"code": t[code_c].astype(str), "rev": _num(t[rev_c]).values,
-                                  "yoy": _num(t[yoy_c]).values, "industry": industry}))
+                                  "ly": _num(t[ly_c]).values, "industry": industry}))
     if not rows:
         return None
     df = pd.concat(rows, ignore_index=True).drop_duplicates("code")
@@ -122,43 +126,26 @@ def _revenue_page(mkt, roc_y, m):
 
 
 def monthly_revenue(start_year=2018):
-    """回傳 (當月營收, 去年同月增減%, 產業別);索引 = 次月 10 日(公告期限)。"""
-    today = pd.Timestamp.today()
-    months = []
-    y, m = start_year, 1
+    """回傳 (當月營收, 年增率%, 產業別);索引 = 次月 10 日(公告期限)。
+    歷史資料用 rev_tw.parquet,之後的月份向觀測站抓;產業別取最近一個月的分類。"""
+    f = pd.read_parquet(SEED); f["code"] = f["code"].astype(str); f = f[f["ym"] >= start_year * 100]
+    last = int(f["ym"].max()); today = pd.Timestamp.today(); months, y, m = [], last // 100, last % 100     # 從種子檔的最後一個月開始,順便取得產業別
     while (y, m) < (today.year, today.month):
-        months.append((y, m))
-        m += 1
-        if m == 13:
-            y, m = y + 1, 1
-    jobs = [(mkt, y, m) for y, m in months for mkt in MKTS.values()]
-    todo = [j for j in jobs if not (CACHE / "rev" / f"{j[0]}_{j[1] - 1911}_{j[2]:02d}.pkl").exists()]
-    print(f"[revenue] {len(months)} 個月,快取已有 {len(jobs) - len(todo)} 頁,要抓 {len(todo)} 頁", flush=True)
-    done = 0
-
-    def one(job):
-        nonlocal done
-        mkt, y, m = job
-        df = _revenue_page(mkt, y - 1911, m)
-        done += 1
-        if done % 20 == 0:
-            print(f"[revenue] {done}/{len(jobs)}", flush=True)
-        return job, df
-
+        months.append((y, m)); y, m = (y, m + 1) if m < 12 else (y + 1, 1)
+    jobs = [(mkt, y, m, k) for y, m in months for mkt in MKTS.values() for k in (0, 1)]
+    print(f"[revenue] 種子檔到 {last},再抓 {len(months)} 個月", flush=True)
     with ThreadPoolExecutor(4) as ex:                      # 靜態頁面,4 條同時抓
-        pages = dict(ex.map(one, jobs))
-
-    revs, yoys, industry = {}, {}, {}
-    for y, m in months:
-        parts = [pages[(mkt, y, m)] for mkt in MKTS.values() if pages.get((mkt, y, m)) is not None]
-        if not parts:
-            continue
-        avail = (pd.Timestamp(y, m, 1) + pd.offsets.MonthBegin(1)) + pd.Timedelta(days=9)
-        df = pd.concat(parts).drop_duplicates("code").set_index("code")
-        revs[avail], yoys[avail] = df["rev"], df["yoy"]
-        industry.update(df["industry"].to_dict())
-    print(f"[revenue] 完成 {len(revs)} 個月", flush=True)
-    return pd.DataFrame(revs).T.sort_index(), pd.DataFrame(yoys).T.sort_index(), industry
+        pages = dict(zip(jobs, ex.map(lambda j: _revenue_page(j[0], j[1] - 1911, j[2], j[3]), jobs)))
+    industry, more = {}, []
+    for (mkt, y, m, k), df in pages.items():
+        if df is None: continue
+        industry.update(df.set_index("code")["industry"].to_dict())
+        if y * 100 + m > last: more.append(df.assign(ym=y * 100 + m)[["ym", "code", "rev", "ly"]])
+    f = pd.concat([f, *more], ignore_index=True).drop_duplicates(["ym", "code"], keep="last")
+    f["a"] = pd.to_datetime(f["ym"].astype(str), format="%Y%m") + pd.DateOffset(months=1) + pd.Timedelta(days=9)
+    rev, ly = (f.pivot(index="a", columns="code", values=c).astype("float64").sort_index() for c in ("rev", "ly"))
+    print(f"[revenue] {len(rev)} 個月,最近一期 {int(rev.iloc[-1].notna().sum())} 家", flush=True)
+    return rev, (rev / ly.where(ly > 0) - 1) * 100, industry
 
 
 # ---------------------------------------------------------------- financial statements
