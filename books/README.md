@@ -7,4 +7,4 @@
 - `index.html` 是單一檔案,筆記內容都嵌在裡面,不需要後端或資料檔。
 - 網頁上的編輯、採用與閱讀狀態只存在讀者自己的瀏覽器(localStorage),不會改到這個檔案。
 - 筆記為重新整理的摘要與判讀,頁碼指向各書版本,無法取代原書。
-- 發布由 `.github/workflows/zsigma-us.yml` 的 Pages 流程負責,推送 `books/**` 到預設分支就會更新。
+- 發布由 `.github/workflows/daily.yml` 負責,推送 `books/**` 到預設分支就會更新。

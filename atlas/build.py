@@ -1,208 +1,212 @@
-"""把各流程的輸出整理成新站共用的一份資料。
+"""把各流程的輸出組成網站。
 
-輸入：組好的 _site（籌碼、K 線型態、策略頁）、stock/data、gann/data.json、sn/data、mops-news/data.json
-輸出：<site>/atlas/data/ 底下的 m.json（全市場）、s/（每檔一個檔）、pat.json、strat.json、gann.json、mops.json、sn/、meta.json
+    python atlas/build.py --dst _site           完整組站
+    python atlas/build.py --dst _site --news    只換新聞、指標與公告（每小時）
 
-原則：
-1. 檔數或日期不合格就直接失敗，不發布，網站維持前一版。
-2. 公開版只放資料與回測：合理價、估值位置、分析師目標價與評等、操作建議一律不輸出。
+輸入（路徑可用環境變數改）：共用股價 pipeline/.state、out/（籌碼、型態、策略、甘乃準）、stock/data（基本面）、news_out/（新聞、指標、公告）。
+1. 檔數不足，或日期比網站上的還舊，就直接失敗、不發布，網站維持前一版。
+2. 公開版只放資料與回測。合理價、估值位置、分析師目標價與評等、操作建議一律不輸出，發現就停止。
 """
-import argparse, datetime as dt, hashlib, json, math, re, shutil, sys
+import argparse, bisect, datetime as dt, hashlib, json, re, shutil, sys
 from collections import defaultdict
 from pathlib import Path
 
+import requests
+
 HERE = Path(__file__).resolve().parent
-BAN = {"targets", "rec", "recKey", "group", "ratings", "fairLo", "fairHi", "pos", "tgt", "upside", "buyPct"}  # 不得出現在輸出
-MIN = {"tw": 1500, "us": 3000, "stock": 3800}
+sys.path[:0] = [str(HERE), str(HERE.parent / "pipeline")]
+import chain  # noqa: E402
+from common import NEWS, OUT, ROOT, SITE, STOCK, num  # noqa: E402
 
-
-def num(v, k=2):
-    if v is None or isinstance(v, str): return None
-    v = float(v)
-    if math.isnan(v) or math.isinf(v): return None
-    return int(round(v)) if k == 0 else round(v, k)
+BAN = {"targets", "rec", "recKey", "group", "ratings", "fairLo", "fairHi", "pos", "tgt", "upside", "buyPct", "actions", "products", "signal_action"}
+MIN = {"tw": 1800, "us": 2000, "stock": 3800}
+TPE = dt.timezone(dt.timedelta(hours=8))
+EPOCH = dt.date(1970, 1, 1)
+load = lambda p: json.loads(Path(p).read_text(encoding="utf-8"))
+stamp = lambda: dt.datetime.now(TPE).strftime("%Y-%m-%d %H:%M")
 
 
 def dump(p, o):
-    p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(o, ensure_ascii=False, separators=(",", ":"), allow_nan=False), encoding="utf-8")
+    p.parent.mkdir(parents=True, exist_ok=True); p.write_text(json.dumps(o, ensure_ascii=False, separators=(",", ":"), allow_nan=False), encoding="utf-8")
 
 
-def embedded(path, var):
-    """從頁面內嵌的 window.XXX = {...} 取出 JSON"""
-    h = Path(path).read_text(encoding="utf-8")
-    m = re.search(var + r"\s*=\s*", h)
-    if not m: raise ValueError(f"{path} 找不到 {var}")
-    return json.JSONDecoder().raw_decode(h[m.end():])[0]
+def delta(a): return [a[0]] + [b - x for x, b in zip(a, a[1:])] if a else []
 
 
-def day(n): return (dt.date(1970, 1, 1) + dt.timedelta(days=int(n))).isoformat()
-
-
-def delta(a): return [a[0]] + [a[i] - a[i - 1] for i in range(1, len(a))] if a else []
-
-
-def ohlcv(rows):
-    """[日, 開, 高, 低, 收, 量] 轉成差值整數，檔案約剩四成"""
-    rows = [r for r in rows if r and all(x is not None for x in r[:5])]
-    if not rows: return None
-    top = max(r[2] for r in rows); f = 100 if top < 20000 else 1
-    if top < 5: f = 10000
-    g = lambda i: [int(round(r[i] * f)) for r in rows]
-    c = g(4); o, h, l = g(1), g(2), g(3)
-    vm = max((r[5] or 0) for r in rows); vf = 1000 if vm > 5e6 else 1
-    return {"f": f, "vf": vf, "d": delta([int(r[0]) for r in rows]), "c": delta(c), "o": [a - b for a, b in zip(o, c)],
-            "h": [a - max(b, x) for a, b, x in zip(h, c, o)], "l": [min(b, x) - a for a, b, x in zip(l, c, o)], "v": [int(round((r[5] or 0) / vf)) for r in rows]}
+def ohlcv(f):
+    """日線轉成差值整數，檔案約剩四成"""
+    f = f.dropna(subset=["Open", "High", "Low", "Close"]).iloc[-760:]
+    if len(f) < 2: return None
+    o, h, l, c, v = (f[k].to_numpy() for k in ("Open", "High", "Low", "Close", "Volume")); top = h.max(); k = 10000 if top < 5 else 100 if top < 20000 else 1; g = lambda x: [int(round(y * k)) for y in x]
+    O, H, L, C = g(o), g(h), g(l), g(c); V = [0 if x != x else x for x in v]; vf = 1000 if max(V) > 5e6 else 1; d = [(x.date() - EPOCH).days for x in f.index]
+    return {"f": k, "vf": vf, "d": delta(d), "c": delta(C), "o": [a - b for a, b in zip(O, C)], "h": [a - max(b, x) for a, b, x in zip(H, C, O)], "l": [min(b, x) - a for a, b, x in zip(L, C, O)], "v": [int(round(x / vf)) for x in V]}
 
 
 FIN = ["rev", "gp", "opi", "ni", "eps", "ocf", "capex", "fcf"]
-Q = ["mcap", "ev", "beta", "pe", "fpe", "pb", "ps", "evEbitda", "div", "roe", "roa", "gm", "opm", "npm", "revg", "epsg", "de", "cr", "hi52", "lo52", "teps", "feps", "earnDate"]
+Q = ["mcap", "ev", "beta", "pe", "fpe", "pb", "ps", "evEbitda", "div", "roe", "roa", "gm", "opm", "npm", "revg", "epsg", "de", "cr", "teps", "feps", "earnDate"]
 
 
-def stock_file(s, px):
-    q = s.get("quote") or {}; pf = s.get("profile") or {}; ops = s.get("ops") or {}; est = s.get("est") or {}
+def reprice(q, p):
+    """估值倍數以抓取當天的股價計算，換成最新收盤價"""
+    r = p / q["price"] if q.get("price") and p else 1
+    if not .2 < r < 5: r = 1   # 期間有分割，等下次更新基本面
+    q = {**q, **{k: q[k] * r for k in ("mcap", "pe", "fpe", "pb", "ps") if q.get(k) is not None}}
+    if q.get("div"): q["div"] /= r
+    if q.get("ev") and q.get("mcap"): e = q["ev"] + q["mcap"] * (1 - 1 / r); q["evEbitda"] = q["evEbitda"] * e / q["ev"] if q.get("evEbitda") and e > 0 else q.get("evEbitda"); q["ev"] = e
+    return q
+
+
+def stock_file(s, use, q, c, f, pt):
+    pf, ops, est = s.get("profile") or {}, s.get("ops") or {}, s.get("est") or {}
     fin = lambda L: {"e": [x.get("end") for x in L], **{k: [num(x.get(k), 2 if k == "eps" else 0) for x in L] for k in FIN}} if L else None
     news = lambda L, n: [[x.get("t") or "", x.get("url") or "", (x.get("ts") or "")[:10], x.get("pub") or ""] for x in (L or [])[:n] if x.get("t")]
-    e = {k: [[x.get("period"), num(x.get("avg"), 2 if k == "eps" else 0), num(x.get("low"), 2 if k == "eps" else 0), num(x.get("high"), 2 if k == "eps" else 0), num(x.get("n"), 0), num(x.get("growth"), 4)] for x in est.get(k) or []] for k in ("rev", "eps")}
-    c = s.get("chip") or None
-    return {
-        "sym": s["symbol"], "code": s["code"], "name": s["name"], "en": s.get("nameEn"), "mk": s["mkt"], "ccy": s["ccy"], "fcy": s.get("finCcy"), "up": s.get("updated"),
-        "px": px, "ind": pf.get("industry"), "sec": pf.get("sector"), "emp": pf.get("employees"), "web": pf.get("website") if str(pf.get("website") or "").startswith("http") else None,
-        "q": {k: num(q.get(k), 4) for k in Q}, "bs": {k: (num(v, 0) if k != "asOf" else v) for k, v in (s.get("bs") or {}).items()},
-        "a": fin(s.get("annual") or []), "qt": fin(s.get("quarterly") or []), "est": e,
-        "tr": [[x.get("period"), num(x.get("now")), num(x.get("d30")), num(x.get("d90"))] for x in est.get("epsTrend") or []],
-        "sp": [[x.get("q"), num(x.get("act")), num(x.get("est")), num(x.get("surp"), 4)] for x in ops.get("surprise") or []],
-        "mo": ops.get("monthly") or None, "fy": (s.get("tv") or {}).get("fy") or None,
-        "peer": [[p.get("sym"), p.get("name"), p.get("ccy"), num(p.get("mcap"), 0), num(p.get("pe"), 1), num(p.get("fpe"), 1), num(p.get("evEbitda"), 1), num(p.get("gm"), 4), num(p.get("opm"), 4), num(p.get("revg"), 4)] for p in ((s.get("industry") or {}).get("peers") or [])],
-        "ev": news(s.get("events"), 4), "nw": news(s.get("news"), 8),
-        "tn": [[x.get("a"), num(x.get("va")), x.get("b"), num(x.get("vb")), news(x.get("news"), 1)] for x in s.get("turns") or []],
-        "chip": {k: v for k, v in c.items()} if c else None, "o": ohlcv(s.get("ohlcv") or []),
-    }
+    e = {k: [[x.get("period"), *(num(x.get(z), 2 if k == "eps" else 0) for z in ("avg", "low", "high")), num(x.get("n"), 0), num(x.get("growth"), 4)] for x in est.get(k) or []] for k in ("rev", "eps")}
+    return {"sym": s["symbol"], "code": s["code"], "name": s["name"], "en": s.get("nameEn"), "mk": s["mkt"], "ccy": s["ccy"], "fcy": s.get("finCcy"), "up": s.get("updated"),
+            "px": use, "ind": pf.get("industry"), "sec": pf.get("sector"), "emp": pf.get("employees"), "web": pf.get("website") if str(pf.get("website") or "").startswith("http") else None,
+            "q": {k: num(q.get(k), 4) for k in Q}, "bs": {k: (num(v, 0) if k != "asOf" else v) for k, v in (s.get("bs") or {}).items()},
+            "a": fin(s.get("annual") or []), "qt": fin(s.get("quarterly") or []), "est": e,
+            "tr": [[x.get("period"), num(x.get("now")), num(x.get("d30")), num(x.get("d90"))] for x in est.get("epsTrend") or []],
+            "sp": [[x.get("q"), num(x.get("act")), num(x.get("est")), num(x.get("surp"), 4)] for x in ops.get("surprise") or []],
+            "mo": ops.get("monthly") or None, "fy": (s.get("tv") or {}).get("fy") or None,
+            "peer": [[p.get("sym"), p.get("name"), p.get("ccy"), num(p.get("mcap"), 0), num(p.get("pe"), 1), num(p.get("fpe"), 1), num(p.get("evEbitda"), 1), num(p.get("gm"), 4), num(p.get("opm"), 4), num(p.get("revg"), 4)] for p in ((s.get("industry") or {}).get("peers") or [])],
+            "ev": news(s.get("events"), 4), "nw": news(s.get("news"), 8), "tn": [[x.get("a"), num(x.get("va")), x.get("b"), num(x.get("vb")), news(x.get("news"), 1)] for x in s.get("turns") or []],
+            "chip": {k: c.get(k) for k in ("costW", "costTR", "dist")} if c.get("win") is not None else None, "o": ohlcv(f), "pt": pt}
 
 
 def rank(vals):
     """同業百分位：贏過多少比例的同業"""
     v = sorted(x for x in vals if x is not None); n = len(v)
-    import bisect
-    return (lambda x: None if x is None or n < 5 else int(round((bisect.bisect_left(v, x) + bisect.bisect_right(v, x)) / 2 / n * 100)))
+    return lambda x: None if x is None or n < 5 else int(round((bisect.bisect_left(v, x) + bisect.bisect_right(v, x)) / 2 / n * 100))
+
+
+def news_part(D, meta):
+    if (NEWS / "ns.json").exists(): shutil.copy(NEWS / "ns.json", D / "ns.json"); n = load(D / "ns.json"); meta["parts"]["news"] = {"date": n["generated_at_tpe"][:10], "time": n["generated_at_tpe"], "n": len(n["news"])}
+    if (NEWS / "fred/i.json").exists():
+        shutil.rmtree(D / "fred", ignore_errors=True); shutil.copytree(NEWS / "fred", D / "fred"); z = load(D / "fred/i.json"); meta["parts"]["fred"] = {"date": z["up"][:10], "n": len(z["s"])}
+    if (NEWS / "mops_raw.json").exists():
+        z = load(NEWS / "mops_raw.json"); by, L = defaultdict(list), []
+        for r in z["rows"]: by[r["date"]].append(r.get("desc") or ""); L.append([r["date"], (r.get("time") or "")[:5], r["code"], r["name"], r["subject"], r.get("clause") or "", len(by[r["date"]]) - 1])
+        shutil.rmtree(D / "mops", ignore_errors=True); dump(D / "mops.json", {"up": z["latest"], "r": L}); [dump(D / "mops" / f"{k}.json", v) for k, v in by.items()]; meta["parts"]["mops"] = {"date": z["latest"], "n": len(L)}
+    meta["news"] = stamp()
+
+
+def guard(meta):
+    """跟網站上的版本比日期，資料倒退就不發布"""
+    try: old = requests.get(SITE + "/data/meta.json", timeout=20).json()["parts"]
+    except Exception: return  # noqa: BLE001  第一次發布，或網站暫時連不上
+    for k in ("tw", "us", "gann"):
+        a, b = meta["parts"].get(k), old.get(k)
+        if a and b and not b.get("live") and a["date"] < b["date"]: raise SystemExit(f"::error::{k} 的資料是 {a['date']}，比網站上的 {b['date']} 還舊，不發布")
+
+
+# 舊網址 → 新位置
+MOVED = {"tw": "/screen", "patterns": "/screen", "strategies": "/strategy", "strategies-us": "/strategy", "gann": "/tools/gann", "sn": "/tools/sn", "news": "/news", "stock": "/stock", "atlas": ""}
+
+
+def moved(url, stock=False):
+    js = "const h=decodeURIComponent(location.hash.slice(1));" + ("location.replace('../#/stock'+(/^[\\w.^-]+$/.test(h)&&!/^s\\d$/.test(h)?'/'+h:''))" if stock else f"location.replace('../#'+({'h||' if not url else ''}'{url or '/'}'))")
+    return f'<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><title>已移到新網站</title><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><link rel="canonical" href="{SITE}/"><script>{js}</script></head><body><p style="font:18px/1.7 sans-serif;padding:24px"><a href="../#{url or "/"}">這一頁已移到新網站，請按這裡。</a></p></body></html>'
+
+
+def static(dst, D):
+    for f in HERE.iterdir():
+        if f.is_file() and f.suffix not in (".py", ".md"): shutil.copy(f, dst / f.name)
+    shutil.move(dst / "bt.json", D / "bt.json")
+    fp = lambda f: hashlib.sha1((dst / f).read_bytes()).hexdigest()[:8]; h = (dst / "index.html").read_text(encoding="utf-8")   # 檔名帶內容指紋，新舊版本不會混用
+    for f in ("app.css", "app.js"): h = h.replace(f'"{f}"', f'"{f}?v={fp(f)}"')
+    v = {f.name: fp(f.name) for f in sorted(HERE.glob("*.js")) if f.name not in ("app.js", "sw.js")}
+    (dst / "index.html").write_text(h.replace('<script src="app.js', f"<script>window.EA_V={json.dumps(v)}</script>\n<script src=\"app.js", 1), encoding="utf-8")
+    for k, u in MOVED.items(): (dst / k).mkdir(exist_ok=True); (dst / k / "index.html").write_text(moved(u, k == "stock"), encoding="utf-8")
+    # 新站第一版放在 atlas/，它的離線快取要清掉
+    (dst / "atlas/sw.js").write_text("self.addEventListener('install',()=>self.skipWaiting());self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('atlas-')).map(x=>caches.delete(x)))).then(()=>self.registration.unregister())));", encoding="utf-8")
+    for k in ("books", "portfolio", "broker"):
+        if (ROOT / k).exists(): shutil.copytree(ROOT / k, dst / k, dirs_exist_ok=True, ignore=shutil.ignore_patterns("README.md"))
+    (dst / ".nojekyll").touch(); (dst / "404.html").write_text(f'<!DOCTYPE html><html lang="zh-Hant"><meta charset="utf-8"><title>找不到這一頁</title><meta http-equiv="refresh" content="3;url={SITE}/"><p style="font:18px/1.7 sans-serif;padding:24px">找不到這一頁，3 秒後回到<a href="{SITE}/">首頁</a>。</p></html>', encoding="utf-8")
 
 
 def main():
-    a = argparse.ArgumentParser(); a.add_argument("--site", required=True); a.add_argument("--stock", required=True); a.add_argument("--gann"); a.add_argument("--sn"); a.add_argument("--mops"); a.add_argument("--dst")
-    a = a.parse_args(); S = Path(a.site); SD = Path(a.stock); OUT = Path(a.dst) if a.dst else S / "atlas"; D = OUT / "data"
-    if D.exists(): shutil.rmtree(D)
-    D.mkdir(parents=True); warn = []; meta = {"built": dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).strftime("%Y-%m-%d %H:%M"), "parts": {}}
+    a = argparse.ArgumentParser(); a.add_argument("--dst", required=True); a.add_argument("--news", action="store_true"); a = a.parse_args(); dst = Path(a.dst); D = dst / "data"
+    if a.news:
+        meta = load(D / "meta.json"); news_part(D, meta); dump(D / "meta.json", meta); print("[build] 新聞更新", meta["news"]); return
+    import px as P
+    if dst.exists(): shutil.rmtree(dst)
+    D.mkdir(parents=True); warn = []; meta = {"built": stamp(), "parts": {}}
+    X = {k: P.load(k) for k in ("tw", "us")}; CP = {}
+    for mk in ("us", "tw"):
+        z = load(OUT / f"chips_{mk}.json"); CP[mk] = z["r"]; meta["parts"][mk] = {"date": z["date"], "n": len(z["r"])}
+        if len(z["r"]) < MIN[mk]: raise SystemExit(f"::error::{mk} 籌碼只有 {len(z['r'])} 檔，不發布")
 
-    # ---- 籌碼（每日最新價以這裡為準）
-    chip = {}
-    for mk, f in (("us", S / "index.html"), ("tw", S / "tw/index.html")):
-        z = embedded(f, "ZS_DATA"); rows = z["rows"]
-        if len(rows) < MIN[mk]: raise SystemExit(f"::error::{mk} 籌碼只有 {len(rows)} 檔，不更新新站")
-        for r in rows: chip[(mk, r["code"])] = r
-        meta["parts"][mk] = {"date": z["date"], "n": len(rows), "live": bool(z.get("intraday"))}
-
-    # ---- K 線型態
-    P = embedded(S / "patterns/index.html", "PAT_DATA"); pid = {p["id"]: i for i, p in enumerate(P["patterns"])}; hit = defaultdict(list)
-    for r in P["hits"]: hit[r["code"]].append([P["dates"].index(r["date"]), pid[r["p"]], r.get("confirmed")])
-    dump(D / "pat.json", {"dates": P["dates"], "p": [[p["name"], p["side"], p["desc"], p["bars"]] for p in P["patterns"]], "h": hit}); meta["parts"]["pat"] = {"date": P["dataDate"], "n": P["total"]}
+    # ---- K 線型態：最近 5 日供選股，近一年放進個股檔
+    z = load(OUT / "patterns.json"); pid = {p["id"]: i for i, p in enumerate(z["patterns"])}; hit = defaultdict(list); PT = z["all"]
+    for r in z["hits"]: hit[r["code"]].append([z["dates"].index(r["date"]), pid[r["p"]], r.get("confirmed")])
+    dump(D / "pat.json", {"dates": z["dates"], "p": [[p["name"], p["side"], p["desc"], p["bars"]] for p in z["patterns"]], "h": hit}); meta["parts"]["pat"] = {"date": z["dataDate"], "n": z["total"]}
 
     # ---- 策略
-    strat = {"tw": [], "us": []}; member = {"tw": defaultdict(int), "us": defaultdict(int)}
-    for mk, f in (("tw", "strategies"), ("us", "strategies-us")):
-        z = embedded(S / f / "index.html", "STRAT_DATA"); empty = 0
+    strat, member = {}, {"tw": defaultdict(int), "us": defaultdict(int)}
+    for mk in ("tw", "us"):
+        z = load(OUT / f"strat_{mk}.json"); L = strat[mk] = []; empty = 0
         for i, s in enumerate(z["strategies"]):
-            eq = [round(x[1], 3) for x in s["equity"]]; flat = len(set(eq)) < 3; empty += not s["picks"]
-            for p in s["picks"]: member[mk][p["code"]] |= 1 << i
-            strat[mk].append({"id": s["id"], "name": s["name"], "reb": s["rebalance"], "rules": s["rules"], "st": None if flat else s["stats"], "sig": s["signalDate"], "ml": s["metricLabel"],
-                              "d": [x[0] for x in s["equity"]], "eq": None if flat else eq, "bm": [round(x[1], 3) for x in s["bench"]], "pk": [[p["code"], p["metric"]] for p in s["picks"]], "wt": [p["code"] for p in s.get("watch") or [] if isinstance(p, dict) and p.get("code")]})
-        meta["parts"]["strat_" + mk] = {"date": z["dataDate"], "n": len(z["strategies"]), "empty": empty}
+            eq = [round(x[1], 3) for x in s.get("equity") or []]; flat = len(set(eq)) < 3; pk = s.get("picks") or []; empty += not pk
+            for p in pk: member[mk][p["code"]] |= 1 << i
+            L.append({"id": s["id"], "name": s["name"], "reb": s["rebalance"], "rules": s["rules"], "st": None if flat else s["stats"], "sig": s.get("signalDate"), "ml": s.get("metricLabel") or "", "d": [x[0] for x in s.get("equity") or []], "eq": None if flat else eq,
+                      "bm": [round(x[1], 3) for x in s.get("bench") or []], "pk": [[p["code"], p["metric"]] for p in pk], "wt": [[p["code"], p["metric"], p.get("extra")] for p in (s.get("watch") or {}).get("picks") or []], "wl": (s.get("watch") or {}).get("metricLabel")})
+        meta["parts"]["strat_" + mk] = {"date": z["dataDate"], "n": len(L), "empty": empty}
         if empty >= 4: warn.append(f"{'台股' if mk == 'tw' else '美股'}策略有 {empty} 個沒有符合條件的股票")
     dump(D / "strat.json", strat)
 
     # ---- 個股
-    idx = json.loads((SD / "index.json").read_text(encoding="utf-8")); T = idx["tickers"]; rows = []; bad = 0; fx = []
-    for t in T:
-        p = SD / t["file"]
-        if not p.exists(): bad += 1; continue
-        s = json.loads(p.read_text(encoding="utf-8")); mk = "tw" if s["mkt"] == "台股" else "us"; c = chip.get((mk, s["code"])); q = s.get("quote") or {}; pd_, use = meta["parts"][mk]["date"], None
-        # 價格一律用收盤：籌碼頁的收盤日為準，之後的盤中 K 棒不收
-        s["ohlcv"] = o = [r for r in s.get("ohlcv") or [] if r and day(r[0]) <= pd_]
-        if c:
-            use = [num(c["close"]), num(c["chg"], 2), pd_]
-            if o and day(o[-1][0]) == pd_ and o[-1][4]: o[-1] = [*o[-1][:2], max(o[-1][2] or 0, c["close"]), min(o[-1][3] or c["close"], c["close"]), c["close"], o[-1][5]]
-        elif len(o) > 1 and o[-1][4] and o[-2][4]: use = [num(o[-1][4]), num((o[-1][4] / o[-2][4] - 1) * 100), day(o[-1][0])]
-        if mk == "tw" and s.get("usd"): fx.append(s["usd"])
-        if not use: bad += 1; continue
-        f = stock_file(s, use); dump(D / "s" / t["file"], f)
-        hi, lo = q.get("hi52"), q.get("lo52"); g = lambda k, d=0: num(None if q.get(k) is None else q[k] * 1000, d); cc = t.get("chip") or [None] * 10
-        rows.append({"s": s["symbol"], "c": s["code"], "n": s["name"], "k": 0 if mk == "us" else 1 if s["symbol"].endswith(".TW") else 2, "i": f["ind"] or "", "px": use[0], "ch": num(use[1] * 100, 0) if use[1] is not None else None,
-                     "cap": num((t.get("mcapUsd") or 0) / 1e6, 0), "pe": num(q.get("pe"), 1), "fp": num(q.get("fpe"), 1), "pb": num(q.get("pb"), 1), "dy": num(q.get("div"), 2), "roe": g("roe"), "gm": g("gm"), "om": g("opm"), "rg": g("revg"), "eg": g("epsg"),
-                     "p52": num((use[0] - lo) / (hi - lo) * 100, 0) if hi and lo and hi > lo else None, "tr": (1 if t.get("tr") else -1) * int(t.get("trD") or 0) if t.get("tr") is not None else None,
-                     "win": num(c["winPct"] if c else cc[1], 0), "z": num(c["z"] if c else cc[5]), "con": num(c["conc"] if c else cc[6]), "sc": num(c["score"] if c else cc[0], 0), "vr": num((c or {}).get("volR", cc[7]), 2), "bm": num(c["biasMA"] if c else cc[4], 1),
-                     "st": member[mk].get(s["code"], 0), "f": t["file"] if t["file"] != s["symbol"] + ".json" else 0})
-    # ---- ETF 等只有價格的標的（SN 清單裡、個股資料沒有的）
-    have = {r["s"] for r in rows}; ex = 0
-    if a.sn and (Path(a.sn) / "index.json").exists():
-        z = json.loads((Path(a.sn) / "index.json").read_text(encoding="utf-8")); meta["parts"]["sn"] = {"date": z["updated"][:10], "n": len(z["tickers"])}
-        for t in z["tickers"]:
-            p = Path(a.sn) / t["file"]
-            if t["symbol"] in have or not p.exists(): continue
-            px = [x for x in json.loads(p.read_text(encoding="utf-8"))["px"] if x[1]]
-            if len(px) < 2: continue
-            y, x = px[-2][1], px[-1][1]; fc = 100 if x < 20000 else 1; tw = t["mkt"] == "台股"; etf = tw and t["code"].startswith("00")
-            dump(D / "s" / t["file"], {"sym": t["symbol"], "code": t["code"], "name": t["name"], "mk": t["mkt"], "ccy": t["ccy"], "px": [num(x), num((x / y - 1) * 100), day(px[-1][0])], "ind": "ETF" if etf else None,
-                                       "o": {"f": fc, "d": delta([int(v[0]) for v in px]), "c": delta([int(round(v[1] * fc)) for v in px])}})
-            hi, lo = max(v[1] for v in px[-252:]), min(v[1] for v in px[-252:]); r = dict.fromkeys(rows[0]); ex += 1
-            r.update({"s": t["symbol"], "c": t["code"], "n": t["name"], "k": (1 if t["symbol"].endswith(".TW") else 2) if tw else 0, "i": "ETF" if etf else "其他", "px": num(x), "ch": num((x / y - 1) * 1e4, 0), "p52": num((x - lo) / (hi - lo) * 100, 0) if hi > lo else None, "st": 0, "f": t["file"] if t["file"] != t["symbol"] + ".json" else 0})
-            rows.append(r)
-    if len(rows) - ex < MIN["stock"]: raise SystemExit(f"::error::個股只有 {len(rows)} 檔（缺 {bad}），不更新新站")
-    rows.sort(key=lambda r: -(r["cap"] or 0)); inds = sorted({r["i"] for r in rows}); I = {k: i for i, k in enumerate(inds)}
-    for r in rows: r["i"] = I[r["i"]]
-    # 同業百分位（同市場、同產業）
-    G = defaultdict(list)
-    for r in rows: G[(min(r["k"], 1), r["i"])].append(r)
-    for L in G.values():
+    ix = load(STOCK / "index.json"); rows, files, bad, fx = [], {}, [], []
+    for t in ix["tickers"]:
+        s = t["symbol"]; mk = "tw" if t["mkt"] == "台股" else "us"; c = CP[mk].get(s); f = X[mk].get(s); p = STOCK / t["file"]
+        if c is None or f is None or not p.exists(): bad.append(s); continue
+        j = load(p); use = [num(c["raw"], 4), c["chg" if mk == "tw" else "rch"], c["d"]]; q = reprice(j.get("quote") or {}, c["raw"]); files[s] = (t["file"], stock_file(j, use, q, c, f, PT.get(j["code"]) if mk == "tw" else None))
+        if mk == "tw" and j.get("usd"): fx.append(j["usd"])
+        g = lambda k, d=0: num(None if q.get(k) is None else q[k] * 1000, d); hi, lo, k = c["hi"], c["lo"], q["mcap"] * (j.get("usd") or 1) / 1e6 if q.get("mcap") else 0
+        rows.append({"s": s, "c": j["code"], "n": j["name"], "en": j.get("nameEn"), "k": 0 if mk == "us" else 1 if s.endswith(".TW") else 2, "i": files[s][1]["ind"] or "", "px": use[0], "ch": num(use[1] * 100, 0) if use[1] is not None else None, "cap": num(k, 0),
+                     "pe": num(q.get("pe"), 1), "fp": num(q.get("fpe"), 1), "pb": num(q.get("pb"), 1), "dy": num(q.get("div"), 2), "roe": g("roe"), "gm": g("gm"), "om": g("opm"), "rg": g("revg"), "eg": g("epsg"),
+                     "p52": num((use[0] - lo) / (hi - lo) * 100, 0) if hi and lo and hi > lo else None, "tr": (1 if c["tr"] else -1) * c["trD"] if c["tr"] is not None else None, "win": num(c["win"], 0), "z": num(c["z"]), "con": num(c["conc"]), "sc": num(c.get("score"), 0),
+                     "vr": num(c["volR"]), "bm": num(c["biasMA"], 1), "st": member[mk].get(j["code"], 0), "f": t["file"] if t["file"] != s + ".json" else 0})
+    if len(rows) < MIN["stock"]: raise SystemExit(f"::error::個股只有 {len(rows)} 檔（缺 {len(bad)}），不發布")
+    meta["parts"]["stock"] = {"date": ix["updated"][:10], "time": ix["updated"], "n": len(rows)}
+
+    # ---- 只有價格的標的：台股 ETF、基準 ETF 與自行新增的代號
+    have = {r["s"] for r in rows}; NM = {**P.names(), **P.extra(), "SPY": "SPDR 標普 500 ETF"}; ex = 0
+    for mk in ("tw", "us"):
+        for s, c in CP[mk].items():
+            if s in have or s not in NM or (mk == "tw" and not s.startswith("00") and s not in P.extra()): continue
+            tw = mk == "tw"; code = s.split(".")[0] if tw else s; etf = tw or s == "SPY"; fn = re.sub(r"[^A-Za-z0-9._-]", "_", s) + ".json"; ex += 1
+            files[s] = (fn, {"sym": s, "code": code, "name": NM[s], "mk": "台股" if tw else "美股", "ccy": P.ccy(s), "px": [num(c["raw"], 4), c["chg" if tw else "rch"], c["d"]], "ind": "ETF" if etf else None, "o": ohlcv(X[mk][s])})
+            r = dict.fromkeys(rows[0]); r.update({"s": s, "c": code, "n": NM[s], "k": (1 if s.endswith(".TW") else 2) if tw else 0, "i": "ETF" if etf else "其他", "px": num(c["raw"], 4), "ch": num((c["chg" if tw else "rch"] or 0) * 100, 0), "p52": num((c["raw"] - c["lo"]) / (c["hi"] - c["lo"]) * 100, 0) if c["hi"] > c["lo"] else None, "st": 0, "f": fn if fn != s + ".json" else 0}); rows.append(r)
+
+    # ---- 供應鏈
+    add, ch = chain.build(HERE / "src/chain.json", rows); dump(D / "chain.json", ch); meta["parts"]["chain"] = {"date": ch["asof"], "n": sum("sc" in v for v in add.values())}
+    for s, (fn, d) in files.items(): d.update(add.get(s, {})); dump(D / "s" / fn, d)
+
+    # ---- 全市場表
+    rows.sort(key=lambda r: -(r["cap"] or 0)); inds = sorted({r["i"] for r in rows}); I = {k: i for i, k in enumerate(inds)}; G = defaultdict(list)
+    for r in rows: r["i"] = I[r["i"]]; G[(min(r["k"], 1), r["i"])].append(r)
+    for L in G.values():   # 同市場、同產業的百分位
         for k, o in (("roe", "r1"), ("om", "r2"), ("rg", "r3"), ("pe", "r4")):
-            f = rank([x[k] if k != "pe" or (x[k] or 0) > 0 else None for x in L])
-            for x in L: x[o] = f(x[k] if k != "pe" or (x[k] or 0) > 0 else None)
+            v = [x[k] if k != "pe" or (x[k] or 0) > 0 else None for x in L]; f = rank(v)
+            for x, y in zip(L, v): x[o] = f(y)
         for x in L: x["gn"] = len(L)
-    cols = ["s", "c", "n", "k", "i", "px", "ch", "cap", "pe", "fp", "pb", "dy", "roe", "gm", "om", "rg", "eg", "p52", "tr", "win", "z", "con", "sc", "vr", "bm", "st", "r1", "r2", "r3", "r4", "gn"]
-    M = {"built": meta["built"], "fx": sorted(fx)[len(fx) // 2] if fx else None, "up": idx["updated"], "ind": inds, "date": {k: meta["parts"][k]["date"] for k in ("us", "tw")}, "live": {k: meta["parts"][k]["live"] for k in ("us", "tw")}, "file": {r["s"]: r["f"] for r in rows if r["f"]}}
-    for k in cols: M[k] = [r[k] for r in rows]
-    # 代號多數等於 s，去掉重複以縮小檔案
-    M["c"] = [0 if r["c"] == r["s"] or r["s"].split(".")[0] == r["c"] else r["c"] for r in rows]
-    dump(D / "m.json", M); meta["parts"]["stock"] = {"date": idx["updated"][:10], "time": idx["updated"], "n": len(rows) - ex}
+    M = {"built": meta["built"], "fx": sorted(fx)[len(fx) // 2] if fx else None, "up": ix["updated"], "ind": inds, "date": {k: meta["parts"][k]["date"] for k in ("us", "tw")}, "file": {r["s"]: r["f"] for r in rows if r["f"]}}
+    for k in "s c n k i px ch cap pe fp pb dy roe gm om rg eg p52 tr win z con sc vr bm st r1 r2 r3 r4 gn".split(): M[k] = [r[k] for r in rows]
+    M["c"] = [0 if r["c"] == r["s"] or r["s"].split(".")[0] == r["c"] else r["c"] for r in rows]; dump(D / "m.json", M)
 
-    # ---- 甘乃準、重大訊息
-    if a.gann and Path(a.gann).exists():
-        g = json.loads(Path(a.gann).read_text(encoding="utf-8")); R = g["rows"]
-        dump(D / "gann.json", {"up": g["updated"], "d": [r["d"] for r in R], **{k: [num(r.get(k), 0) for r in R] for k in ("fi", "it", "b5", "s5", "oi")}, "ix": [num(r.get("twii")) for r in R]}); meta["parts"]["gann"] = {"date": R[-1]["d"], "n": len(R)}
-    else: warn.append("甘乃準資料不存在")
-    if a.mops and Path(a.mops).exists():
-        z = json.loads(Path(a.mops).read_text(encoding="utf-8")); by = defaultdict(list); L = []
-        for r in z["rows"]:
-            by[r["date"]].append(r.get("desc") or ""); L.append([r["date"], (r.get("time") or "")[:5], r["code"], r["name"], r["subject"], r.get("clause") or "", len(by[r["date"]]) - 1])
-        dump(D / "mops.json", {"up": z["latest"], "r": L}); [dump(D / "mops" / f"{k}.json", v) for k, v in by.items()]; meta["parts"]["mops"] = {"date": z["latest"], "n": len(L)}
-    meta["warn"] = warn; dump(D / "meta.json", meta)
+    # ---- 甘乃準
+    g = load(OUT / "gann.json"); R = g["rows"]; dump(D / "gann.json", {"up": g["updated"], "d": [r["d"] for r in R], **{k: [num(r.get(k), 0) for r in R] for k in ("fi", "it", "b5", "s5", "oi")}, "ix": [num(r.get("twii")) for r in R]}); meta["parts"]["gann"] = {"date": R[-1]["d"], "n": len(R)}
 
-    # ---- 靜態檔與檢查：公開版不得出現被排除的欄位
-    for f in HERE.iterdir():
-        if f.name not in ("build.py", "README.md", "__pycache__", "tools") and f.is_file(): shutil.copy(f, OUT / f.name)
-    if (HERE / "bt.json").exists(): shutil.move(OUT / "bt.json", D / "bt.json")
-    # 檔名帶內容指紋，避免瀏覽器混用新舊版本
-    h = (OUT / "index.html").read_text(encoding="utf-8")
-    for f in ("app.css", "app.js"): h = h.replace(f'"{f}"', f'"{f}?v={hashlib.sha1((OUT / f).read_bytes()).hexdigest()[:8]}"')
-    v = {f: hashlib.sha1((OUT / f).read_bytes()).hexdigest()[:8] for f in ("sn.js", "tools.js")}
-    h = h.replace('<script src="app.js', f"<script>window.EA_V={json.dumps(v)}</script>\n<script src=\"app.js", 1)
-    (OUT / "index.html").write_text(h, encoding="utf-8")
+    news_part(D, meta); meta["warn"] = warn; static(dst, D); dump(D / "meta.json", meta); guard(meta)
+
     def scan(o, p):
         if isinstance(o, dict):
             for k, v in o.items():
                 if k in BAN: raise SystemExit(f"::error::公開版出現不該有的欄位 {p}/{k}")
-                scan(v, p + "/" + str(k))
-    for f in [D / "m.json", *list((D / "s").iterdir())[:200]]: scan(json.loads(f.read_text(encoding="utf-8")), f.name)
-    print(json.dumps(meta, ensure_ascii=False)); print("個股", len(rows), "缺檔", bad)
+                scan(v, f"{p}/{k}")
+        elif isinstance(o, list) and o and isinstance(o[0], dict): [scan(x, p) for x in o]
+    for f in [D / "m.json", *([D / "ns.json"] if (D / "ns.json").exists() else []), *sorted((D / "s").iterdir())[::20]]: scan(load(f), f.name)
+    print(json.dumps(meta, ensure_ascii=False)); print(f"[build] {len(rows)} 檔（只有價格 {ex}），缺 {len(bad)}：{bad[:12]}")
 
 
-if __name__ == "__main__":
-    main()
+if __name__ == "__main__": main()

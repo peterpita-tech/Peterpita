@@ -1,0 +1,79 @@
+name: 每小時
+
+# 新聞、總經指標、重大訊息每小時更新；同時負責準時觸發盤後更新。
+# GitHub 的排程常晚好幾個小時，所以改成每一輪結束後等到下一個整點，自己觸發下一輪；下面的排程只在斷鏈時接手。
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "41 */3 * * *"
+  push:
+    branches: [main, "claude/relaxed-wozniak-nvxtgu"]
+    paths: ["pipeline/news.py", "pipeline/mops.py", "pipeline/macro/**", ".github/workflows/hourly.yml"]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+  actions: write
+
+jobs:
+  news:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    concurrency: { group: "news-${{ github.ref_name }}", cancel-in-progress: false }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - uses: actions/cache/restore@v4
+        with: { path: news_out, key: "news-${{ github.run_id }}", restore-keys: news- }
+      - name: 新聞與總經指標
+        id: n
+        continue-on-error: true
+        env: { FRED_API_KEY: "${{ secrets.FRED_API_KEY }}" }
+        run: python pipeline/news.py
+      - name: 重大訊息
+        id: m
+        continue-on-error: true
+        run: python pipeline/mops.py
+      - if: steps.n.outcome == 'success' || steps.m.outcome == 'success'
+        uses: actions/cache/save@v4
+        with: { path: news_out, key: "news-${{ github.run_id }}-${{ github.run_attempt }}" }
+
+  publish:
+    needs: news
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency: { group: pages, cancel-in-progress: false }
+    environment: { name: github-pages }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/publish
+        with: { mode: news }
+
+  clock:
+    needs: [news, publish]
+    if: always() && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q requests
+      - name: 每半小時檢查盤後資料，整點觸發下一輪
+        run: |
+          check() {
+            m=$(python pipeline/due.py 2>/dev/null | tail -1); echo "$(TZ=Asia/Taipei date +%H:%M) 要更新：${m:-[]}"
+            [ -z "$m" ] || [ "$m" = "[]" ] && return 0
+            busy=$(gh run list --workflow daily.yml --limit 10 --json status --jq '[.[]|select(.status!="completed")]|length')
+            if [ "$busy" = 0 ]; then gh workflow run daily.yml --ref "$GITHUB_REF_NAME" -f market=auto && echo "已觸發盤後更新"; else echo "盤後更新正在執行"; fi
+          }
+          newer() { gh run list --workflow hourly.yml --limit 20 --json databaseId,status --jq "[.[]|select(.databaseId>$GITHUB_RUN_ID and .status!=\"completed\")]|length"; }
+          check || true
+          for t in 1 2; do   # 05 分與 35 分各檢查一次，05 分時啟動下一輪
+            now=$(date +%s); next=$(( ((now - 300) / 1800 + 1) * 1800 + 300 )); sleep $(( next - now ))
+            [ "$(newer)" -gt 0 ] && { echo "已有較新的一輪，由它接續"; exit 0; }
+            check || true
+            if [ "$(date +%M)" -lt 20 ]; then gh workflow run hourly.yml --ref "$GITHUB_REF_NAME"; echo "已觸發下一輪"; exit 0; fi
+          done

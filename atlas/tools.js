@@ -1,6 +1,6 @@
 /* 工具與今日頁的延伸區塊：總經指標、新聞、重大訊息、甘乃準、CMS 配息試算。需要時才載入。 */
 (()=>{
-const NS=()=>get(OLD('../news_screen/data.json')),hm=t=>{const d=new Date(t);return isNaN(d)?'':`${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`};
+const NS=()=>get('data/ns.json'),hm=t=>{const d=new Date(t);return isNaN(d)?'':`${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`};
 const LV=['none','goldm','red'],clean=t=>String(t||'').replace(/（[^）]*(布局|停利|加碼|減碼|配置)[^）]*）/g,'');
 const spark=(L,w=92,h=28)=>{const v=L.filter(x=>x!=null);if(v.length<3)return'';const a=Math.min(...v),b=Math.max(...v),up=v.at(-1)>=v[0];return `<svg viewBox="0 0 ${w} ${h}" style="width:${w}px;height:${h}px" aria-hidden="true"><path d="M${v.map((x,i)=>`${(i/(v.length-1)*w).toFixed(1)},${(h-2-(x-a)/((b-a)||1)*(h-4)).toFixed(1)}`).join('L')}" fill="none" stroke="${css(up?'up':'dn')}" stroke-width="1.6"/></svg>`};
 const CAT=['總經','科技','公司','政策','地緣','能源'];let cat='';
