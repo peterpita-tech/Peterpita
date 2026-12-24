@@ -26,6 +26,7 @@ on:
       - "stock/index.html"
       - "broker/**"
       - "books/**"
+      - "portfolio/**"
       - ".github/workflows/zsigma-us.yml"
 
 permissions:
@@ -212,6 +213,7 @@ jobs:
             curl -fsSL "$SITE/strategies-us/" -o _site/strategies-us/index.html || cp strategies-us/index.html _site/strategies-us/index.html
           fi
           cp books/index.html _site/books/index.html
+          rm -rf _site/portfolio && cp -r portfolio _site/portfolio && rm -f _site/portfolio/README.md
           cp gann/index.html _site/gann/index.html
           if [ -f gann/data.json ]; then cp gann/data.json _site/gann/data.json
           else curl -fsSL "$SITE/gann/data.json" -o _site/gann/data.json || echo "::warning::甘乃準指標資料不存在"; fi
