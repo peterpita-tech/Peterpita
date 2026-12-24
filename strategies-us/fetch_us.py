@@ -9,6 +9,7 @@
 """
 import json
 import math
+import os
 import sys
 import time
 import traceback
@@ -17,6 +18,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import requests
 import yfinance as yf
 
 HERE = Path(__file__).resolve().parent
@@ -27,6 +29,7 @@ import vcp as V  # noqa: E402
 from fetch_zsigma_us import get_universe  # noqa: E402
 
 import sec_data  # noqa: E402
+from free_data import complete_days  # noqa: E402
 
 START = "2019-01-01"            # 回測起點
 MIN_MCAP = 3e8                  # 只看目前市值 ≥ 3 億美元的公司(控制資料量)
@@ -72,14 +75,35 @@ def prices(codes, start="2018-01-01", chunk=150):
 
     close, adj = wide("Close"), wide("Adj Close")
     factor = (adj / close).where(close > 0)
-    return {"close": close, "adj": adj, "open": wide("Open") * factor, "high": wide("High") * factor,
-            "low": wide("Low") * factor, "volume": wide("Volume")}
+    out = {"close": close, "adj": adj, "open": wide("Open") * factor, "high": wide("High") * factor,
+           "low": wide("Low") * factor, "volume": wide("Volume")}
+    ok = complete_days(close)
+    return {k: v[ok] for k, v in out.items()}
+
+
+def universe():
+    """Nasdaq 清單含市值;逾時會退回沒有市值的清單,這時改用自己網站上的全市場資料(同樣有市值)"""
+    ok = lambda L: [u for u in L if (u.get("mcap") or 0) >= MIN_MCAP]  # noqa: E731
+    uni = ok(get_universe())
+    if len(uni) >= 1000:
+        return uni
+    site = os.environ.get("SITE", "https://peterpita-tech.github.io/Peterpita")
+    try:
+        m = requests.get(site + "/atlas/data/m.json", timeout=60).json()
+        alt = ok([{"code": m["c"][i] or m["s"][i], "name": m["n"][i], "mkt": "—", "sector": m["ind"][m["i"][i]] or "—", "mcap": (m["cap"][i] or 0) * 1e6} for i in range(len(m["s"])) if m["k"][i] == 0])
+        print(f"[universe] Nasdaq 清單沒有市值,改用網站全市場資料:{len(alt)} 檔", flush=True)
+        return alt if len(alt) > len(uni) else uni
+    except Exception as e:  # noqa: BLE001
+        print(f"[universe] 備援清單失敗:{e}", flush=True)
+        return uni
 
 
 class Data:
     def __init__(self):
-        uni = [u for u in get_universe() if (u.get("mcap") or 0) >= MIN_MCAP]
+        uni = universe()
         print(f"[universe] 市值 ≥ ${MIN_MCAP / 1e9:.1f}B:{len(uni)} 檔", flush=True)
+        if len(uni) < 1000:      # Nasdaq 清單逾時會退回沒有市值的備援清單,篩完變 0 檔;停下來,讓網站沿用上一版
+            raise SystemExit(f"::error::美股清單只有 {len(uni)} 檔,不更新策略頁")
         self.info = {u["code"]: u for u in uni}
         px = prices([u["code"] for u in uni])
         self.bench = px["adj"].get(BENCH)
