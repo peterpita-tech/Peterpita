@@ -51,7 +51,8 @@ window.EA_calS=async()=>{const D=await CAL(),E=evs(D),my=star.size?mine(E).filte
 
 /* ---------- 複製今日重點 ---------- */
 const cut=t=>t.split(/\s[|｜-]\s|\s*｜/)[0].trim();
-const FK=/股|債|匯|升息|降息|利率|聯準會|Fed|央行|通膨|CPI|GDP|關稅|台積|輝達|美光|晶片|半導體|AI|油價|黃金|美元|出口|營收|財報|ETF|外資|資本支出/i,ks=t=>t+(/[A-Za-z]$/.test(t)?' ':'');
+/* FK：新聞標題要有的字；NX：重點會貼給理專，不放加密貨幣與部落格、論壇來源 */
+const FK=/股|債|匯|升息|降息|利率|聯準會|Fed|央行|通膨|CPI|GDP|關稅|台積|輝達|美光|晶片|半導體|AI|油價|黃金|美元|出口|營收|財報|ETF|外資|資本支出/i,NX=/比特幣|加密|以太|虛擬貨幣|穩定幣|幣圈|區塊|Tether|USDT|動區|vocus|CMoney/i,ks=t=>t+(/[A-Za-z]$/.test(t)?' ':'');
 /* full：加上個股漲跌與接下來一週 */
 window.EA_brief=async full=>{const[n,rt,D,C]=await Promise.all([NS().catch(()=>null),loadI().then(()=>EA_rot()).catch(()=>null),LD().catch(()=>null),CAL().catch(()=>null)]),B=breadth(true),U=breadth(false),R=rt?.R,O=Object.fromEntries((n?.overview||[]).map(o=>[o.symbol,o])),h=n?+n.generated_at_tpe.slice(11,13):0,lv=h>=21||h<5,p=(v,d=2)=>P(v,d),T=[],top=(tw,s,k=5)=>{const L=[];for(let i=0;i<M.N;i++)if(isTW(i)===tw&&M.cap[i]>=(tw?309:10000)&&M.ch[i]!=null)L.push(i);return L.sort((x,y)=>s*(M.ch[y]-M.ch[x])).slice(0,k).map(i=>`${tw?M.n[i].replace(/\*/g,''):un(M.s[i])} ${p(M.ch[i]/100)}`).join('、')},th=s=>'▍'+s;
   T.push(M.date.tw===M.date.us?`【${md(M.date.tw)} 台股與美股重點】`:`【${md(M.date.tw)} 台股、${md(M.date.us)} 美股重點】`,'');
@@ -61,7 +62,7 @@ window.EA_brief=async full=>{const[n,rt,D,C]=await Promise.all([NS().catch(()=>n
   if(full){T.push(th('個股'));T.push(`台股漲幅前五：${top(true,1)}`,`台股跌幅前五：${top(true,-1)}`,`美股漲幅前五：${top(false,1)}`,`美股跌幅前五：${top(false,-1)}`,'')}
   if(D){const H=hits(D).slice(0,3);if(H.length){T.push(th(done()?'美股帶動的台股':'今天留意'));for(const x of H){const L=x.m[x.k].L.filter(r=>tw(r[0])!=null).slice(0,3);T.push(`${un(x.m.s)} ${p(x.c)}：過去同幅度${x.c>0?'大漲':'大跌'}的隔天，${L.map(r=>`${ks(nm(r[0]))}平均 ${p(r[2],1)}${done()?`（今天 ${p(tc(r[0]))}）`:''}`).join('、')}`)}T.push('以上反應多半在開盤時就完成。','')}}
   if(C&&full){const E=evs(C),t=now(),L=E.filter(e=>e.d<=addD(t,7)&&(e.i==null?e.k!=='r'||e.d<=addD(t,5):star.has(M.s[e.i])||(M.cap[e.i]||0)>=(e.k==='u'?50000:1500))),G=byDay(L,7);if(G.length){T.push(th('接下來一週'));for(const g of G)T.push(`${md(g.d)}（${wd(g.d)}）${g.L.slice(0,5).map(e=>e.i==null?(e.k==='h'?'休市：':'')+e.w:`${M.n[e.i].replace(/\*/g,'')} ${e.k==='c'?'法說會'+(/^\d\d:\d\d/.test(e.w)?' '+e.w.slice(0,5):''):e.k==='u'?'財報':e.w.replace(/　/g,' ')}`).join('、')}`);T.push('')}}
-  if(n){const seen=new Set,L=[];for(const c of full?['總經','科技','總經','科技','公司','能源']:['總經','科技','公司']){const v=n.news.find(v=>v.lang!=='en'&&(v.cats||[]).includes(c)&&FK.test(v.title)&&!seen.has(v.title));if(v){seen.add(v.title);L.push(`${L.length+1}. ${cut(v.title)}（${v.source.split(/\s+-\s+/)[0]}）`)}}if(L.length)T.push(th('新聞'),...L,'')}
+  if(n){const seen=new Set,L=[];for(const c of full?['總經','科技','總經','科技','公司','能源']:['總經','科技','公司']){const v=n.news.find(v=>v.lang!=='en'&&(v.cats||[]).includes(c)&&FK.test(v.title)&&!NX.test(v.title+v.source)&&!seen.has(v.title));if(v){seen.add(v.title);L.push(`${L.length+1}. ${cut(v.title)}（${v.source.split(/\s+-\s+/)[0]}）`)}}if(L.length)T.push(th('新聞'),...L,'')}
   T.push('資料：臺灣證券交易所、櫃買中心、Yahoo Finance。'+(full?'個股以市值 100 億元（美股 100 億美元）以上為範圍。':'')+'以上為市場資料整理，不構成投資建議。');return T.join('\n')};
 const put=async t=>{try{await navigator.clipboard.writeText(t);return true}catch{const x=document.createElement('textarea');x.value=t;x.style.cssText='position:fixed;opacity:0';document.body.append(x);x.select();let ok=false;try{ok=document.execCommand('copy')}catch{}x.remove();return ok}};
 let bt=[];window.EA_ready=async()=>{bt=[await EA_brief(false),await EA_brief(true)]};
