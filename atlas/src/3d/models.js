@@ -1,4 +1,6 @@
 import {T,Part,rb,bx,cy,sp,to,slab,turn,puck,ring,tube,gear,extr,loft,rrect,chips,rnd} from './kit.js';
+import {cpo,mem,plane,drone,fw,grid,bldg,shoe,ship} from './models2.js';
+import {fin,petro,steel,food} from './models3.js';
 const PI=Math.PI,uvs=(g,a,b)=>{const u=g.attributes.uv;for(let i=0;i<u.count;i++)u.setXY(i,u.getX(i)*a,u.getY(i)*b);return g};
 const screw=(n,x,y,z,r=.09,m='chrome',rx=0,rz=0)=>{const g=turn([[0,.05],[r*.5,.05],[r*.5,.09],[r*.85,.09],[r,.07],[r,0],[0,0]],20);n.add(m,g,x,y,z,rx,0,rz)};
 const spring=(r,h,k,w=.018)=>{const P=[];for(let i=0;i<=k*10;i++){const a=i/10*2*PI;P.push([Math.cos(a)*r,i/(k*10)*h,Math.sin(a)*r])}return tube(P,w,k*14,6)};
@@ -107,4 +109,4 @@ function ev(p){let n,q;const WX=[-2.95,2.8],WZ=1.6,WR=.7;
   /* 車用電腦 */n=p('ecu').at([.2,2.05,1.0],[.15,.9]);n.add('gun',rb(.72,.05,.86,.02),-1.1,.98,.55);n.add('pcb',slab(.64,.78,.02,.03,{b:.004}),-1.1,1.01,.55);n.add('nickel',rb(.17,.03,.17,.01,1),-1.2,1.045,.45);n.add('nickel',rb(.17,.03,.17,.01,1),-1.2,1.045,.7);const c2={add:(m,g,x,y,z,...r)=>n.add(m,g,x-1.1,y+1.03,z+.55,...r)};chips(c2,.56,.7,0,38,12,[[-.1,-.1,.2,.2],[-.1,.15,.2,.2]]);for(let i=0;i<3;i++)n.add('ink',rb(.1,.1,.2,.02,1),-.77,1.04,.3+i*.25);q=n.sub([0,.42,0],[.5,1]);q.add('alu',rb(.72,.035,.86,.015,1),-1.1,1.1,.55);for(let i=0;i<9;i++)q.add('alu',rb(.6,.05,.02,.006,1),-1.1,1.135,.2+i*.088);
   /* 底盤骨架 */n=p('body').at([0,-1.35,0],[.05,.85]);for(const s of[-1,1])n.add('gun',tube([[-4.1,.55,s*.62],[-3.3,.55,s*.66],[-2.3,.42,s*1.0],[-1.9,.3,s*1.5],[1.7,.3,s*1.5],[2.1,.42,s*1.0],[3.2,.6,s*.66],[4.1,.6,s*.62]],.06,70,10));for(const x of[-4.1,-3.4,3.4,4.1])n.add('gun',rb(.1,.09,1.35,.03),x,.56,0);for(const x of WX)for(const s of[-1,1])n.add('gun',tube([[x-.35,.5,s*.6],[x,.46,s*1.35],[x+.35,.5,s*.6]],.035,20,8));
   return{pitch:.3,yaw:-.72,yaw0:-.95,fov:18}}
-export const MODELS={accel,rack,phone,ev};
+export const MODELS={accel,rack,phone,ev,cpo,mem,plane,drone,fw,grid,bldg,shoe,ship,fin,petro,steel,food};
