@@ -38,7 +38,7 @@ class Data:
         idx = self.adj.index
         self.rs = V.rs_rating(self.adj, universe(self))                   # 相對強度(0~99)
 
-        self.rev, self.yoy_m, self.industry = fd.monthly_revenue(2018)
+        self.rev, self.yoy_m, self.industry = fd.monthly_revenue(2017)
         self.rev = self.rev.reindex(columns=cols)
         self.yoy = fd.daily(self.yoy_m.reindex(columns=cols), idx)
         fin = fd.financials(2018)
@@ -133,7 +133,35 @@ def rev_high(D):
     return largest(up.where(ok), 20), D.rev.index + pd.Timedelta(days=5), {"stop_loss": 0.1}, ("近半年漲幅", up * 100, "{:+.0f}%", False)
 
 
+def surprise_high(D):
+    """驚喜新高:營收比去年同月多出來的金額,放在自己過去 24 個月裡有多意外;再加上股價離一年高點有多近。
+    兩個名次相加,取前 20 檔;每月 15 日檢查一次,名次掉出前 40 才換掉。"""
+    idx = D.adj.index
+    more = D.rev - D.rev / (1 + D.yoy_m.reindex_like(D.rev) / 100)         # 比去年同月多多少
+    past = more.shift(1).rolling(24, min_periods=18)
+    sd = past.std()
+    z = fd.daily(((more - past.mean()) / sd.where(sd > 0)).clip(-10, 10), idx)
+    near = D.adj.ffill(limit=5) / D.high.rolling(250, min_periods=120).max()
+    days = D.rev.index + pd.Timedelta(days=5)
+    check = bt.rebalance_dates(idx, days)
+    pool = ((money(D) >= 1e7) & D.adj.notna()).loc[check]
+    pct = lambda x: x.loc[check].where(pool).rank(axis=1, pct=True).fillna(0.5)  # noqa: E731  沒有營收資料的給中間名次
+    order = (pct(z) + pct(near)).where(pool).rank(axis=1, ascending=False, method="first").to_numpy()
+    held, out = np.zeros(order.shape[1], bool), np.zeros(order.shape, bool)
+    for i, r in enumerate(order):
+        keep = held & (r <= 40)
+        fill = np.argsort(np.where(keep | np.isnan(r), np.inf, r))[:20 - keep.sum()]
+        held = keep.copy()
+        held[fill[np.isfinite(r[fill])]] = True
+        out[i] = held
+    pos = pd.DataFrame(out, check, D.adj.columns).reindex(idx).ffill().fillna(False).astype(bool)
+    return pos, days, {"asof": check[-1]}, ("營收驚喜，標準差倍數", z, "{:.1f}", False)
+
+
 STRATEGIES = [
+    dict(id="surprise", fn=surprise_high, name="驚喜新高", rebalance="每月 15 日收盤後檢查，隔天開盤換股",
+         rules=["近 20 日平均成交金額 1,000 萬元以上", "營收驚喜：當月營收比去年同月多出的金額，和自己過去 24 個月相比有多意外",
+                "股價離近一年最高點有多近", "兩個名次相加，取前 20 檔，資金平均分配；名次掉出前 40 名才換掉"]),
     dict(id="revhigh", fn=rev_high, name="營收創高動能", rebalance="每月 15 日後換股,虧損 10% 先賣出",
          rules=["當月營收是近 12 個月最高,而且比去年同月成長", "股價在 60 日均線之上", "近 20 日平均成交金額 1,000 萬元以上",
                 "依近半年漲幅排序,取前 20 檔"]),
@@ -199,7 +227,7 @@ def run_one(D, spec):
         position, D.adj_open, D.adj, rule, start=START, fee=kw.get("fee", FEE), tax=kw.get("tax", TAX),
         stop_loss=kw.get("stop_loss"), slots=kw.get("slots"))
     bench = D.bench.reindex(eq.index).ffill().dropna() if D.bench is not None else pd.Series(dtype=float)
-    when, label, picks = latest_picks(D, position, metric)
+    when, label, picks = latest_picks(D, position.loc[:kw["asof"]] if "asof" in kw else position, metric)
     out = {
         "id": spec["id"], "name": spec["name"], "rebalance": spec["rebalance"], "rules": spec["rules"],
         "stats": {k: num(stats.get(k)) for k in ("cagr", "max_drawdown", "daily_sharpe", "win_ratio", "avg_n_stock")},
