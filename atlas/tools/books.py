@@ -1,0 +1,59 @@
+"""把私人書籍筆記庫（index.html、notes.json、reader.js）轉成網站上的 books/。
+重跑：python atlas/tools/books.py <私人版資料夾>
+拿掉雲端硬碟連結；網頁上的編輯與閱讀狀態只存在讀者自己的瀏覽器。
+"""
+import json, re, shutil, sys
+from pathlib import Path
+R = Path(__file__).resolve().parents[2]; S = Path(sys.argv[1]); rd = lambda p: Path(p).read_text(encoding="utf-8")
+h = rd(S / "index.html"); N = json.loads(rd(S / "notes.json"))
+for n in N: n.pop("drive", None)
+cn = lambda n: (lambda d: d[n] if n < 10 else ("" if n < 20 else d[n // 10]) + "十" + (d[n % 10] if n % 10 else ""))("零一二三四五六七八九")
+books = sum(n["type"] == "source" for n in N) - 1
+
+
+def sub(a, b):
+    global h
+    assert a in h, a[:80]; h = h.replace(a, b, 1)
+
+
+h = re.sub(r'<link rel="(preconnect|stylesheet)"[^>]*>\s*', "", h); h = re.sub(r'<meta name="claude:search"[^>]*>\s*', "", h)
+h = re.sub(r"<html[^>]*>", '<html lang="zh-Hant" data-theme="light">', h, count=1)
+sub("</title>", f"""</title>
+<meta name="description" content="{cn(books)}本投資、決策、經營與政經書籍和一期雜誌的康乃爾式讀書筆記：書架、觀念卡、關聯圖、書與書的分歧與檢查表，也可以直接閱讀自己的 EPUB。">
+<script>try{{document.documentElement.dataset.theme=new URLSearchParams(location.search).get('theme')||localStorage.getItem('ea:theme')||'light'}}catch{{}}if(window.top!==window)document.documentElement.classList.add('in')</script>
+<link rel="stylesheet" href="../fonts.css">""")
+a = h.index("/* 白底配書脊色塊"); b = h.index(":root[data-theme=light]{color-scheme:light}")
+F = '"Atlas Serif","Noto Serif TC","Songti TC","PMingLiU",serif'
+h = h[:a] + f"""/* 跟網站同一套銀灰與墨黑；書背維持分類的顏色 */
+:root{{color-scheme:light;--bg:light-dark(#dde1e5,#1d1e20);--panel:light-dark(#eff1f3,#28292c);--raise:light-dark(#e4e7ea,#313337);--line:light-dark(#c3cad0,#3a3c41);--ink:light-dark(#101214,#f0f1f3);--mut:light-dark(#525a62,#a0a6ad);--acc:light-dark(#101214,#f6f7f8);--on:light-dark(#f4f5f6,#141517);
+--invest:light-dark(#33587f,#41698f);--uncertain:light-dark(#8e2f36,#a2454b);--company:light-dark(#80601f,#8f6d2a);--ai:light-dark(#57508a,#69619d);--self:light-dark(#2f6464,#3b7676);--world:light-dark(#4b545e,#606b76);
+--card:light-dark(#30343a,#cfd3d8);--conflict:light-dark(#c5282f,#f2696c);--tool:light-dark(#80601f,#d9a04a);--hub:var(--mut);
+--band:light-dark(#26282b,#28292c);--bandi:light-dark(#f4f5f6,#eef0f2);--board:light-dark(#26282b,#7d828a);
+--serif:{F};--sans:{F}}}
+""" + h[b:]
+sub("</head>", """<style>h1,h2,h3{font-weight:700!important}body{font-weight:500}button,.btn{border-radius:22px}input,select,textarea{border:0;border-radius:12px;background:light-dark(#fbfcfc,#2f3135)}.seg button:first-child{border-radius:22px 0 0 22px}.seg button:last-child{border-radius:0 22px 22px 0}.top{background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(12px);border:0}.top nav a[aria-current]{background:none!important;border-radius:0;box-shadow:inset 0 -1.5px 0 var(--ink)}.rt li a{border-radius:18px}.site{font:700 17px/1 var(--serif);letter-spacing:.2em;text-decoration:none;padding:14px 0;white-space:nowrap}.in .site{display:none}@media(max-width:480px){html:not(.in) #bExp{display:none}.site{font-size:14px;letter-spacing:.12em}}</style>
+</head>""")
+sub('<a class="brand"', '<a class="site" href="../">PETERPITA</a><a class="brand"')
+i = h.index("<script", h.index("<body"))
+h = h[:i] + '<script type="application/json" id="notes-data">' + json.dumps(N, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/").replace("<!--", "\\u003c!--") + """</script>
+<script>
+{ // 筆記內嵌於本檔，修改只存在這個瀏覽器的 localStorage
+const K='bookkb:',raw=document.getElementById('notes-data').textContent,f0=globalThis.fetch;
+globalThis.fetch=(u,...a)=>u==='notes.json'?Promise.resolve({ok:true,json:async()=>JSON.parse(raw)}):f0(u,...a);
+let ok=false;try{localStorage.setItem(K+'test','1');localStorage.removeItem(K+'test');ok=true}catch{}
+const subs={};
+const load=c=>{const s=localStorage.getItem(K+c);return s?JSON.parse(s):{}};
+const fire=c=>(subs[c]||[]).forEach(f=>f({docs:Object.entries(load(c)).map(([id,d])=>({id,exists:true,data:()=>d}))}));
+const save=(c,o)=>{try{localStorage.setItem(K+c,JSON.stringify(o))}catch{throw{code:'quota_exceeded'}}setTimeout(()=>fire(c),0)};
+const db={collection:c=>({onSnapshot:f=>{(subs[c]=subs[c]||[]).push(f);setTimeout(()=>fire(c),0);return()=>{}}}),
+ doc:p=>{const i=p.indexOf('/'),c=p.slice(0,i),id=p.slice(i+1);return{set:async d=>{const o=load(c);o[id]=d;save(c,o)},delete:async()=>{const o=load(c);delete o[id];save(c,o)}}}};
+const dl={save:async({filename,data})=>{const a=document.createElement('a'),b=data instanceof Blob?data:new Blob([data]);a.href=URL.createObjectURL(b);a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);return{status:'saved'}}};
+globalThis.claude={use:async n=>n==='db'?(ok?db:null):n==='downloads'?dl:null};
+addEventListener('storage',e=>{if(e.key&&e.key.startsWith(K))fire(e.key.slice(K.length))});
+}
+</script>
+""" + h[i:]
+h = re.sub(r'n\.drive&&/\^\[\\w-\]\+\$/\.test\(n\.drive\)\?`.*?`:', "false?'':", h, count=1)
+assert "drive.google" not in h, "還有雲端硬碟連結"
+(R / "books/index.html").write_text(h, encoding="utf-8"); shutil.copy(S / "reader.js", R / "books/reader.js")
+print("books/index.html", len(h.encode()), "筆記", len(N), "本書", books)

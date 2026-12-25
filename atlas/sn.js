@@ -1,3 +1,5 @@
+/* 瀏覽器儲存空間：被擋住時照常運作，只是不記住 */
+const snStore={getItem(k){try{return localStorage.getItem(k)}catch{return null}},setItem(k,v){try{localStorage.setItem(k,v)}catch{}},removeItem(k){try{localStorage.removeItem(k)}catch{}}};
 /* SN 走勢圖：圖表版型沿用原本的 SN 頁，資料改用全站共用的個股檔 */
 (()=>{
 const $ = id => document.getElementById(id);
@@ -22,7 +24,7 @@ let SNLIB = {};
 function snLoadLib(){   // 標的清單直接用全站的共用資料，價格用個股檔
   SNLIB = {};
   for(let i=0;i<M.N;i++){ const c = code(i); if(!SNLIB[c]) SNLIB[c] = {name:M.n[i], mkt:isTW(i)?"台股":"美股", sym:M.s[i], px:null}; }
-  try{ const u = JSON.parse(localStorage.getItem("sn_lib")||"{}"); for(const [k,v] of Object.entries(u)) if(!SNLIB[k]) SNLIB[k] = {...v, mkt:v.mkt||"上傳"}; }catch(_){}
+  try{ const u = JSON.parse(snStore.getItem("sn_lib")||"{}"); for(const [k,v] of Object.entries(u)) if(!SNLIB[k]) SNLIB[k] = {...v, mkt:v.mkt||"上傳"}; }catch(_){}
 }
 function snSlotsUI(){
   const box = $("snSlots"); box.innerHTML = "";
@@ -55,7 +57,7 @@ function snByName(raw){   // 打中文名稱(台積電)→ 代碼;完全相同�
   return st.length===1 ? st[0] : null;
 }
 const SN_REPO = "peterpita-tech/Peterpita";
-let SN_PENDING = JSON.parse(localStorage.getItem("sn_pending")||"{}");   // code -> {t, name}
+let SN_PENDING = JSON.parse(snStore.getItem("sn_pending")||"{}");   // code -> {t, name}
 function snSlotMsg(i){
   const k = snNorm($(`snT${i}`).value), m = $(`snM${i}`);
   let h = "";
@@ -68,7 +70,7 @@ function snSlotMsg(i){
   m.querySelectorAll("[data-add]").forEach(b=>b.onclick = ev => { ev.preventDefault(); snAddTicker(i); });
 }
 async function snGH(path, opt={}){
-  const tok = localStorage.getItem("sn_gh_token");
+  const tok = snStore.getItem("sn_gh_token");
   if(!tok) throw new Error("NO_TOKEN");
   const r = await fetch("https://api.github.com/repos/" + SN_REPO + path, {...opt, headers:{Accept:"application/vnd.github+json", Authorization:"Bearer "+tok, ...(opt.headers||{})}});
   if(r.status===401) throw new Error("權杖無效或已過期，請重新設定");
@@ -80,13 +82,13 @@ async function snAddTicker(i){
   const k = snNorm($(`snT${i}`).value), name = $(`snN${i}`).dataset.auto==="1" ? "" : $(`snN${i}`).value.trim();
   if(!k) return;
   if(!/^[A-Z0-9.\-^=]{1,15}$/.test(k)){ snMsgSet(i, '<span class="dn">代碼格式不對</span>'); return; }
-  if(!localStorage.getItem("sn_gh_token")){ snWantAdd = i; $("snTokBox").open = true; $("snTokBox").scrollIntoView({behavior:"smooth"}); snMsgSet(i, '<span class="dn">請先在下方設定 GitHub 權杖（只需一次）</span>'); return; }
+  if(!snStore.getItem("sn_gh_token")){ snWantAdd = i; $("snTokBox").open = true; $("snTokBox").scrollIntoView({behavior:"smooth"}); snMsgSet(i, '<span class="dn">請先在下方設定 GitHub 權杖（只需一次）</span>'); return; }
   try{
     snMsgSet(i, "送出中…");
     const repo = await snGH("");
     const t = Date.now();
     await snGH("/actions/workflows/daily.yml/dispatches", {method:"POST", body: JSON.stringify({ref: repo.default_branch, inputs:{add: name ? `${k} ${name}` : k}})});
-    SN_PENDING[k] = {t, name}; localStorage.setItem("sn_pending", JSON.stringify(SN_PENDING));
+    SN_PENDING[k] = {t, name}; snStore.setItem("sn_pending", JSON.stringify(SN_PENDING));
     snSlotMsg(i); snPoll();
   }catch(e){ snMsgSet(i, `<span class="dn">${esc(e.message==="NO_TOKEN"?"請先設定 GitHub 權杖":e.message)}</span>`); }
 }
@@ -118,7 +120,7 @@ async function snPollOnce(){
       if(Date.now() - p.t > 15*60000) p.err = `「${k}」等太久沒完成，請到 GitHub Actions 查看`;
     }
   }catch(_){}
-  localStorage.setItem("sn_pending", JSON.stringify(SN_PENDING));
+  snStore.setItem("sn_pending", JSON.stringify(SN_PENDING));
   for(let i=0;i<4;i++) if(SN_PENDING[snNorm($(`snT${i}`).value)]) snSlotMsg(i);
   snPoll();
 }
@@ -146,7 +148,7 @@ async function snRender(){
   try{ await snEnsure(st0.slots.map(s=>s[0]).filter(Boolean)); }catch(e){ $("snFigure").innerHTML = '<p class="dn">股價資料讀取失敗，請重新整理。</p>'; return; }
   const st = snRead(), fig = $("snFigure");
   const und = st.slots.filter(([t])=>t && SNLIB[t]).map(([t,n])=>({code:t, name:n||SNLIB[t].name||t, px:SNLIB[t].px}));
-  localStorage.setItem("sn_state", JSON.stringify(st));
+  snStore.setItem("sn_state", JSON.stringify(st));
   if(!und.length){ fig.innerHTML = '<p class="dn">請至少輸入一檔標的代碼。</p>'; return; }
   if(!(st.strike>0)){ fig.innerHTML = '<p class="dn">請輸入履約價 %。</p>'; return; }
   const autoDate = Math.min(...und.map(u=>u.px[u.px.length-1][0]));
@@ -266,7 +268,7 @@ async function snLoadExcel(file){
     let added = [];
     const hdrRow = rows.findIndex(r => r && r.some(v => typeof v==="string" && /\s(EQUITY|INDEX|CURNCY|COMDTY)\s*$/i.test(v)));
     if(hdrRow<0) throw new Error("DATA 工作表找不到「代碼 US EQUITY」標題列");
-    const lib = JSON.parse(localStorage.getItem("sn_lib")||"{}");
+    const lib = JSON.parse(snStore.getItem("sn_lib")||"{}");
     rows[hdrRow].forEach((v,c)=>{
       if(typeof v!=="string" || !/\s(EQUITY|INDEX|CURNCY|COMDTY)\s*$/i.test(v)) return;
       const tk = v.trim().split(/\s+/), mkt = (tk[1]||"").toUpperCase();
@@ -281,7 +283,7 @@ async function snLoadExcel(file){
       SNLIB[code] = ent; lib[code] = ent; added.push(code);
     });
     if(!added.length) throw new Error("沒有讀到任何價格資料");
-    try{ localStorage.setItem("sn_lib", JSON.stringify(lib)); }catch(_){}
+    try{ snStore.setItem("sn_lib", JSON.stringify(lib)); }catch(_){}
     const st = snRead(); snSlotsUI();
     // put the uploaded tickers into the slots
     st.slots = added.slice(0,4).map(c=>[c, SNLIB[c].name]); while(st.slots.length<4) st.slots.push(["",""]);
@@ -298,18 +300,18 @@ function svgToPng(svg, name){
 }
 async function snInit(){
   snLoadLib(); snSlotsUI();
-  $("snTok").value = localStorage.getItem("sn_gh_token") || "";
+  $("snTok").value = snStore.getItem("sn_gh_token") || "";
   $("snTokSave").onclick = async () => {
     const v = $("snTok").value.trim(); if(!v) return;
-    localStorage.setItem("sn_gh_token", v); $("snTokMsg").textContent = "測試中…";
+    snStore.setItem("sn_gh_token", v); $("snTokMsg").textContent = "測試中…";
     try{ await snGH("/actions/workflows/sn.yml"); $("snTokMsg").innerHTML = "權杖可用，已存在這台瀏覽器。";
       if(snWantAdd!==null){ const i = snWantAdd; snWantAdd = null; snAddTicker(i); } }
     catch(e){ $("snTokMsg").innerHTML = `<span class="dn">${esc(e.message)}</span>`; }
   };
-  $("snTokClear").onclick = () => { localStorage.removeItem("sn_gh_token"); $("snTok").value = ""; $("snTokMsg").textContent = "已清除。"; };
+  $("snTokClear").onclick = () => { snStore.removeItem("sn_gh_token"); $("snTok").value = ""; $("snTokMsg").textContent = "已清除。"; };
   if(Object.keys(SN_PENDING).length) snPoll();
   let st = {...SN_DEFAULTS};
-  try{ const s = JSON.parse(localStorage.getItem("sn_state")||"null"); if(s) st = {...st, ...s}; }catch(_){}
+  try{ const s = JSON.parse(snStore.getItem("sn_state")||"null"); if(s) st = {...st, ...s}; }catch(_){}
   snWrite(st); snRender();
   document.querySelectorAll("#snControls input:not([type=file]):not([id^=snN]):not([id^=snT]):not(#snTok)").forEach(el=>el.addEventListener("input", snRender));
   $("snPng").onclick = () => { const s = $("snFigure").querySelector("svg"); if(s) svgToPng(s, `SN_${snRead().slots.filter(x=>x[0]).map(x=>x[0]).join("_")}.png`); };

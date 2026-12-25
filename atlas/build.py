@@ -120,7 +120,7 @@ def static(dst, D):
         if f.is_file() and f.suffix not in (".py", ".md"): shutil.copy(f, dst / f.name)
     shutil.move(dst / "bt.json", D / "bt.json")
     fp = lambda f: hashlib.sha1((dst / f).read_bytes()).hexdigest()[:8]; h = (dst / "index.html").read_text(encoding="utf-8")   # 檔名帶內容指紋，新舊版本不會混用
-    for f in ("app.css", "app.js"): h = h.replace(f'"{f}"', f'"{f}?v={fp(f)}"')
+    for f in ("fonts.css", "app.css", "app.js"): h = h.replace(f'"{f}"', f'"{f}?v={fp(f)}"')
     v = {f.name: fp(f.name) for f in sorted(HERE.glob("*.js")) if f.name not in ("app.js", "sw.js")}
     (dst / "index.html").write_text(h.replace('<script src="app.js', f"<script>window.EA_V={json.dumps(v)}</script>\n<script src=\"app.js", 1), encoding="utf-8")
     for k, u in MOVED.items(): (dst / k).mkdir(exist_ok=True); (dst / k / "index.html").write_text(moved(u, k == "stock"), encoding="utf-8")

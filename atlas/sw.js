@@ -1,7 +1,11 @@
 /* 看過的內容先用快取顯示，同時在背景抓新版；新聞與資料狀態先走網路，2.5 秒沒回應才用快取。離線時仍可看上一次的資料。 */
-const V = 'ea-2', LIVE = /\/data\/(ns|mops|meta)\.json$/, MINE = /^\/(index\.html|[a-z]+\.(js|css|woff2)|data\/.+)?$/;
+const V = 'ea-3', LIVE = /\/data\/(ns|mops|meta)\.json$/, MINE = /^\/(index\.html|[\w-]+\.(js|css|woff2)|data\/.+)?$/;
 self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== V && /^(atlas|ea)-/.test(x)).map(x => caches.delete(x)))).then(() => self.clients.claim())); });
+/* 換大版時清掉舊快取，並讓開著的頁面自動換成新版 */
+self.addEventListener('activate', e => { e.waitUntil((async () => {
+  const old = (await caches.keys()).filter(x => x !== V && /^(atlas|ea)-/.test(x)); await Promise.all(old.map(x => caches.delete(x))); await self.clients.claim();
+  if (old.length) for (const c of await self.clients.matchAll({ type: 'window' })) if (!/\/(books|portfolio|broker)\//.test(c.url)) c.navigate(c.url).catch(() => {});
+})()); });
 const trim = async c => { const k = (await c.keys()).filter(x => x.url.includes('/data/s/')); if (k.length > 300) await Promise.all(k.slice(0, k.length - 300).map(x => c.delete(x))); };
 self.addEventListener('fetch', e => {
   const r = e.request, u = new URL(r.url), base = self.registration.scope;
