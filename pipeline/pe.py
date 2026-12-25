@@ -2,7 +2,7 @@
 
     python pe.py            補上 pe_tw.parquet 之後缺的月份，並更新本月，寫到 OUT_DIR/pe_add.json
 
-pe_tw.parquet 是固定檔（到 2026 年 11 月，每月底一筆；上櫃從 2018 年 1 月開始，上市的起始月在 pe_mkt.json 的 from）：m 是從 2018 年 1 月起算的月數、c 代號、pe 本益比（虧損為空值）、pb 股價淨值比。
+pe_tw.parquet 是固定檔（2018 年 1 月到 2026 年 11 月，每月底一筆；上市股票 2021 年 2 月以前取自 FinLab）：m 是從 2018 年 1 月起算的月數、c 代號、pe 本益比（虧損為空值）、pb 股價淨值比。
 證交所短時間連續請求會暫時擋下來，所以補歷史月份時每次間隔 8 秒，一次最多補 6 個月。
 """
 import datetime as dt
