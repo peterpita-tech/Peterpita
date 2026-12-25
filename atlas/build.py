@@ -118,7 +118,7 @@ def moved(url, stock=False):
 def static(dst, D):
     for f in HERE.iterdir():
         if f.is_file() and f.suffix not in (".py", ".md"): shutil.copy(f, dst / f.name)
-    shutil.move(dst / "bt.json", D / "bt.json")
+    shutil.copytree(HERE / "pic", dst / "pic", dirs_exist_ok=True); shutil.move(dst / "bt.json", D / "bt.json")
     fp = lambda f: hashlib.sha1((dst / f).read_bytes()).hexdigest()[:8]; h = (dst / "index.html").read_text(encoding="utf-8")   # 檔名帶內容指紋，新舊版本不會混用
     for f in ("fonts.css", "app.css", "app.js"): h = h.replace(f'"{f}"', f'"{f}?v={fp(f)}"')
     v = {f.name: fp(f.name) for f in sorted(HERE.glob("*.js")) if f.name not in ("app.js", "sw.js")}

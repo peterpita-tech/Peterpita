@@ -32,6 +32,7 @@ const die=()=>cv(512,512,(g,w,h)=>{g.fillStyle='#59616e';g.fillRect(0,0,w,h);con
 const vent=()=>cv(256,256,(g,w,h)=>{g.fillStyle='#fff';g.fillRect(0,0,w,h);g.fillStyle='#000';for(let y=0;y<16;y++)for(let x=0;x<16;x++){g.beginPath();const X=x*16+(y%2?8:0)+4,Y=y*16+8;for(let k=0;k<6;k++)g.lineTo(X+Math.cos(k*Math.PI/3+.52)*6,Y+Math.sin(k*Math.PI/3+.52)*6);g.fill()}});
 const screen=()=>cv(720,1520,(g,w,h)=>{const G=g.createLinearGradient(0,0,w,h);G.addColorStop(0,'#0c0e12');G.addColorStop(1,'#1d222a');g.fillStyle=G;g.fillRect(0,0,w,h);for(let y=0;y<h;y+=17)for(let x=0;x<w;x+=17){const X=x+((y/17|0)%2?8.5:0),a=Math.hypot(X-90,y-1250),b=Math.hypot(X-660,y-250),q=Math.cos(a/62)+Math.cos(b/62),s=Math.max(0,q/2);if(s<.05)continue;g.fillStyle=s>.8?'#ff5a36':`rgba(214,222,232,${.2+s*.75})`;g.beginPath();g.arc(X,y,s*7.4,0,7);g.fill()}});
 const tread=()=>cv(512,128,(g,w,h)=>{g.fillStyle='#8a8a8a';g.fillRect(0,0,w,h);g.fillStyle='#111';for(const y of[30,62,94])g.fillRect(0,y,w,6);for(let x=0;x<w;x+=16){g.fillRect(x,0,4,26);g.fillRect(x+6,100,4,28);g.save();g.translate(x,40);g.rotate(.5);g.fillRect(0,0,3,20);g.restore();g.save();g.translate(x+8,72);g.rotate(-.5);g.fillRect(0,0,3,20);g.restore()}});
+const knit=()=>cv(64,64,(g,w,h)=>{g.fillStyle='#777';g.fillRect(0,0,w,h);for(let y=0;y<4;y++)for(let x=0;x<4;x++){const X=x*16+(y%2?8:0);g.fillStyle='#fff';g.beginPath();g.ellipse(X+8,y*16+8,6.4,4.2,.5,0,7);g.fill();g.fillStyle='#1a1a1a';g.beginPath();g.ellipse(X,y*16+8,2.6,2.6,0,0,7);g.fill()}});
 /* ---------- 材質 ---------- */
 export function materials(){const S=(o)=>new T.MeshStandardMaterial(o),H=o=>new T.MeshPhysicalMaterial(o),br=tex(brushed(),false,[2,2]);
   return{
@@ -50,6 +51,15 @@ export function materials(){const S=(o)=>new T.MeshStandardMaterial(o),H=o=>new 
     red:H({color:'#e23a1a',metalness:.1,roughness:.34,clearcoat:.8,clearcoatRoughness:.2}),
     wire:S({color:'#f0622a',metalness:0,roughness:.5}),
     white:S({color:'#dfe3e8',metalness:0,roughness:.5}),
+    skin:H({color:'#e4e8ec',metalness:.12,roughness:.34,clearcoat:.7,clearcoatRoughness:.15,side:T.DoubleSide}),
+    near0:S({color:'#d39a3c',metalness:.25,roughness:.5}),
+    kraft:S({color:'#b58f5e',metalness:0,roughness:.8,side:T.DoubleSide}),
+    cream:S({color:'#eadfc8',metalness:0,roughness:.6,side:T.DoubleSide}),
+    leaf:S({color:'#3f7f5c',metalness:.05,roughness:.5}),
+    bluef:H({color:'#3f74c8',metalness:.1,roughness:.35,clearcoat:.5}),
+    amber:H({color:'#d08a22',metalness:0,roughness:.08,transparent:true,opacity:.72,clearcoat:1,side:T.DoubleSide}),
+    fabric:S({color:'#aab4be',metalness:0,roughness:.85,side:T.DoubleSide,bumpMap:tex(knit(),false,[34,24]),bumpScale:1.2}),
+    ceram:H({color:'#8a4a33',metalness:.05,roughness:.28,clearcoat:.8,clearcoatRoughness:.12}),
     grey:S({color:'#6d747e',metalness:.2,roughness:.6}),
     pcb:S({map:tex(pcb('#1b2227','#5d6d78','#caa05a',3)),metalness:.25,roughness:.5}),
     pcbg:S({map:tex(pcb('#17332c','#4d9480','#d8b36a',9)),metalness:.25,roughness:.48}),
@@ -58,6 +68,7 @@ export function materials(){const S=(o)=>new T.MeshStandardMaterial(o),H=o=>new 
     die:H({map:tex(die()),metalness:.55,roughness:.2,iridescence:1,iridescenceIOR:1.9,iridescenceThicknessRange:[180,420],clearcoat:.6}),
     si:H({color:'#7d8798',metalness:.9,roughness:.2,iridescence:.8,iridescenceIOR:1.7}),
     glass:H({color:'#aeb9c6',metalness:0,roughness:.05,transparent:true,opacity:.15,clearcoat:1,side:T.DoubleSide,depthWrite:false}),
+    glaz:H({color:'#7fa3bd',metalness:.25,roughness:.05,transparent:true,opacity:.42,clearcoat:1,side:T.DoubleSide}),
     tint:H({color:'#0c0f13',metalness:.2,roughness:.06,transparent:true,opacity:.72,clearcoat:1,side:T.DoubleSide}),
     lens:H({color:'#131a2e',metalness:.3,roughness:.03,clearcoat:1,iridescence:1,iridescenceIOR:1.9,transparent:true,opacity:.82}),
     vent:S({color:'#30343b',metalness:.9,roughness:.45,alphaMap:tex(vent(),false,[1,1]),alphaTest:.5,side:T.DoubleSide}),

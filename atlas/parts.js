@@ -51,8 +51,85 @@ ev:{n:'電動車',en:'Electric Vehicle',s:'雙馬達四輪驅動的典型結構'
  ['obc','車載充電器','把插座的交流電轉成直流電，充進電池。',[['6282','車載充電器'],['2308','電動車充電與電源']]],
  ['port','充電口','高壓連接器與充電線路。',[['3003','高壓連接器與充電槍'],['2457','充電樁']]],
  ['wheel','輪圈、輪胎與煞車','車子唯一接觸地面的零件。',[['1563','鍛造鋁圈'],['2105','輪胎'],['2101','輪胎，有電動車專用胎'],['4557','煞車總泵與分泵']]]],
- x:['整車與平台',[['2201','整車組裝，與鴻海合資電動車'],['2317','電動車平台與代工']]]}};
-const O=['accel','rack','phone','ev'];
+ x:['整車與平台',[['2201','整車組裝，與鴻海合資電動車'],['2317','電動車平台與代工']]]},
+cpo:{n:'CPO 交換器',en:'CPO Switch',s:'共同封裝光學交換器',c:['CPO','矽光子','光收發模組'],p:[
+ ['cool','水冷板','同時替交換晶片與光引擎散熱。',[['3017','水冷板與液冷系統'],['3324','水冷板與液冷模組'],['3483','水冷板與散熱模組']]],
+ ['fau','光纖陣列','把光纖對準光引擎的出光口，誤差要控制在千分之一公釐左右。',[['3363','光纖陣列 FAU'],['4908','光纖陣列與耦光'],['3163','光纖套件與被動元件']]],
+ ['oe','光引擎','在晶片旁邊直接把電訊號變成光訊號，省下銅線的耗電。',[['2330','COUPE 光引擎製程與封裝'],['3711','光引擎與交換晶片封裝'],['3450','雷射與矽光子封測'],['6451','光通訊模組封裝']]],
+ ['asic','交換晶片與載板','決定每一筆資料要送到哪個埠。',[['2330','晶圓代工'],['3037','ABF 載板'],['8046','ABF 載板']],'交換晶片由博通、輝達等美國公司設計，台灣負責製造與封裝。'],
+ ['els','外部雷射光源','光引擎自己不發光，由前面板的雷射模組供應光源，壞了可以單獨更換。',[['3081','磷化銦磊晶與雷射光源'],['2455','三五族磊晶'],['4979','CW 雷射與光收發模組'],['4977','外部雷射與高速光模組'],['3105','雷射晶片代工'],['3234','雷射與光偵測器'],['4991','雷射晶粒與光偵測器']]],
+ ['mpo','光纖接頭','機房的光纖從這裡插進來。',[['3163','光纖連接器'],['6442','多芯光纖連接器'],['3363','光纖被動元件']]],
+ ['board','交換器電路板','承載交換晶片，供應大電流。',[['2368','高層數電路板'],['2383','高速銅箔基板'],['6274','高速銅箔基板'],['6213','高速銅箔基板']]],
+ ['psu','電源與風扇','交流電轉直流電，並替其他零件散熱。',[['2308','電源與風扇'],['2301','電源供應器'],['2421','散熱風扇']]],
+ ['case','整機','把所有零件組成一台可以上架的交換器。',[['2345','資料中心交換器'],['3380','資料中心交換器']]]],
+ x:['生產與測試時會用到',[['6223','探針卡與光電測試設備'],['2360','光電測試與老化測試設備'],['6515','晶片測試座'],['7728','矽光子晶圓光學量測'],['6706','光纖陣列貼合與測試設備'],['6830','矽光子量測與材料分析'],['3587','材料與故障分析']]]},
+mem:{n:'記憶體',en:'Memory',s:'伺服器記憶體模組與固態硬碟',c:['DRAM','DDR5','NAND Flash','HBM'],p:[
+ ['heat','記憶體模組','把顆粒焊在電路板上，裝好散熱片，賣給伺服器與電腦。',[['3260','記憶體模組與固態硬碟'],['4967','記憶體模組，有電競品牌'],['2451','記憶體模組與記憶卡'],['4973','記憶體模組與隨身碟'],['8271','記憶體模組，有工業級產品'],['5289','工業級模組與固態硬碟'],['8088','模組代工'],['3135','記憶體模組']]],
+ ['dram','DRAM 顆粒','電腦工作時暫存資料的地方，斷電就消失。',[['2408','DRAM 製造'],['2344','利基型 DRAM 製造'],['6770','DRAM 晶圓代工'],['3006','DRAM 設計'],['5351','DRAM 設計']],'全球市占最高的是三星、SK 海力士與美光。'],
+ ['die','晶粒與封裝測試','晶圓切成晶粒，疊起來、封裝，再逐顆測試。',[['6239','記憶體封測，布局 HBM'],['8150','記憶體封測'],['8131','記憶體封測與模組代工'],['2329','快閃記憶體封測'],['3532','矽晶圓']]],
+ ['pmic','電源管理晶片','DDR5 把供電移到模組上，每一條都要一顆。',[['6719','電源管理晶片'],['8081','電源管理晶片'],['6799','固態硬碟電源管理晶片']]],
+ ['pcb','模組電路板','連接顆粒與金手指。',[['3044','記憶體模組板'],['6108','記憶體模組板']]],
+ ['slot','記憶體插槽','把模組固定在主機板上。',[['3217','DDR5 插槽'],['3533','處理器與記憶體插槽']]],
+ ['nand','快閃記憶體','長期保存資料，斷電也不會消失。',[['2337','NOR 與 NAND 快閃記憶體'],['2344','NOR 與 NAND 快閃記憶體']],'大容量 NAND 主要由三星、鎧俠、SK 海力士與美光供應。'],
+ ['ctrl','控制晶片','決定資料寫在哪一格，並負責除錯。',[['8299','固態硬碟控制晶片'],['6485','快閃記憶體控制晶片']]]],
+ x:['通路',[['8112','代理三星記憶體']]]},
+plane:{n:'客機',en:'Airliner',s:'單走道客機的典型結構',c:['Boeing','Airbus','GE Aerospace','Safran'],p:[
+ ['body','機身、機翼與尾翼','鋁合金與複合材料組成的外殼，承受飛行時的全部力量。',[['2634','機體結構與次組裝'],['4572','737、777、787 的機身結構件'],['2645','機身結構件'],['4541','機體結構件'],['6829','飛機結構件'],['4536','航太級碳纖維複合材料']]],
+ ['eng','引擎','葉片在上千度的高溫中旋轉，是飛機上單價最高的零組件。',[['2634','LEAP 引擎零件'],['8222','引擎冷卻件與環件'],['6670','渦輪葉片精密鑄造'],['4541','引擎零件'],['3178','航太精密零件']],'整顆引擎由奇異、普惠、勞斯萊斯與賽峰製造。'],
+ ['bolt','引擎扣件與特殊合金','耐高溫的螺絲、螺帽，以及做成它們的合金。',[['3004','引擎螺絲與螺帽'],['5009','特殊合金鋼'],['1584','鈦合金與鎳基超合金']]],
+ ['gear','起落架','降落時吸收衝擊，每一根都要用高強度合金鋼。',[['4541','起落架零件'],['3178','起落架致動器零件'],['5009','起落架用特殊鋼']]],
+ ['cabin','座椅與內裝','旅客看得到的部分，要輕，也要防火。',[['4536','座椅與內裝複合材料'],['8938','內裝精密鑄造件'],['1342','逃生滑梯與救生衣材料']]],
+ ['avio','駕駛艙與線束','儀表、機構件，以及全機的訊號與電力線路。',[['5284','駕駛艙航電機構件'],['4916','航太線束']]]],
+ x:['讓飛機飛起來的公司',[['2618','客運與貨運航空'],['2610','客運與貨運航空'],['2646','客運航空'],['6757','低成本航空'],['2645','飛機維修'],['2630','軍機與民航機維修']]]},
+drone:{n:'無人機',en:'Drone',s:'巡檢與偵察用機型的典型結構',c:['無人機','中科院','漢翔'],p:[
+ ['rf','通訊與定位','接收衛星定位訊號，並把畫面傳回地面。',[['3306','高精度衛星定位模組'],['7812','毫米波天線與通訊模組'],['5222','微波功率放大器']]],
+ ['shell','機身與整機','輕量外殼，以及把所有系統整合成一架無人機。',[['8033','無人機整機'],['5314','無人機系統整合'],['2645','艦載監偵無人機'],['2630','複合材料機體'],['3230','鎂合金機身件'],['6235','鎂合金機身件']]],
+ ['motor','馬達與螺旋槳','直接決定載重與飛行時間。',[['4590','無人機馬達'],['1609','馬達用漆包線']]],
+ ['batt','電池','常占整機重量的三成左右，決定能飛多久。',[['6121','電池模組'],['2323','轉投資能元科技生產電池芯']]],
+ ['fc','飛控與運算','讀取感測器，每秒修正幾百次姿態。',[['6732','慣性感測器與飛控模組'],['5474','邊緣 AI 運算模組'],['6922','無人載具控制電腦'],['6680','無人機控制用工業電腦']]],
+ ['conn','連接器與線材','在震動與日曬下仍要保持接觸。',[['8147','軍工航太級連接器'],['7861','彈簧針連接器'],['3597','連接器'],['6418','傳輸線材']]],
+ ['cam','雲台相機','可見光與熱像鏡頭，是偵察與巡檢的眼睛。',[['3019','光學鏡頭'],['6209','熱成像鏡頭'],['6668','光學元件'],['8249','紅外線熱像'],['6560','攝影模組設計'],['7402','攝影機']]],
+ ['gcs','地面控制站','操作員用強固型平板規劃航線、看即時畫面。',[['6928','無人機地面控制系統'],['3005','強固型電腦'],['3416','強固型電腦'],['3213','強固型電腦'],['2364','強固型電腦']]]],
+ x:['同屬國防產業',[['2634','軍機研製與維修'],['2208','潛艦與軍艦'],['6753','軍用艦艇'],['2231','無人機偵測與反制'],['6829','飛機結構與引擎零件'],['5009','國防用特殊鋼'],['1342','防護裝備材料']]]},
+fw:{n:'資安設備與服務',en:'Cybersecurity',s:'防火牆主機，以及架在上面的三層服務',c:['資安','Fortinet','Palo Alto Networks','Cisco'],p:[
+ ['si','代理與系統整合','把各家資安產品賣進企業，並負責安裝與維護。',[['6214','系統整合與資安代理'],['3029','資安產品代理'],['2480','系統整合'],['6112','軟體與資安代理'],['8099','系統整合'],['6163','網路與資安整合'],['6221','系統整合'],['5410','系統整合']]],
+ ['soc','資安監控中心','二十四小時看著所有警報，發現異常就通報。',[['6690','資安監控中心'],['7765','資安監控與檢測'],['6183','監控中心與紅隊演練'],['2412','企業資安服務'],['6811','代管式偵測與回應']]],
+ ['edr','端點防護','在每一台電腦裡找出可疑行為。',[['7823','AI 端點偵測']]],
+ ['port','自有品牌網安設備','防火牆、流量管理與安全連線。',[['3704','網通與防火牆品牌'],['2332','網通品牌，有防火牆'],['3664','安全連線與流量管理']]],
+ ['chip','安全晶片','在晶片裡保存密鑰，確認主機沒有被動過手腳。',[['3529','安全矽智財'],['4919','安全晶片']]],
+ ['case','硬體平台','替國際資安品牌設計與製造主機。',[['6245','網安硬體平台'],['6416','網安硬體平台'],['3564','網安硬體平台'],['8234','網安硬體平台'],['3022','工業電腦與網安平台']]]],
+ x:['應用軟體與雲端',[['6590','金融支付與加密'],['6752','企業軟體'],['6614','系統整合與軟體'],['6140','雲端與系統整合'],['6997','雲端服務']]]},
+grid:{n:'變壓器與電網',en:'Power Grid',s:'變電所裡的主要設備',c:['變壓器','台電','儲能','離岸風電'],p:[
+ ['tank','變壓器','把電壓升高送出去，到使用端再降下來。',[['1519','500 kV 級電力變壓器'],['1503','電力與配電變壓器'],['2371','電力與配電變壓器'],['1514','變壓器，含模鑄型'],['5381','配電變壓器']]],
+ ['core','鐵芯','用電磁鋼片一片一片疊成，減少能量損失。',[['2002','電磁鋼片'],['2010','矽鋼片裁剪與配銷']]],
+ ['coil','線圈','漆包銅線一圈一圈繞出電壓比例。',[['1617','漆包線'],['1609','漆包線與電力電纜']]],
+ ['gis','氣體絕緣開關','把高壓開關封在金屬管裡，體積只剩傳統的一小部分。',[['1513','345 kV 氣體絕緣開關'],['2371','氣體絕緣開關'],['1514','氣封型開關與斷路器']]],
+ ['panel','配電盤','把電分到廠房、大樓與機房。',[['1514','高低壓配電盤'],['1503','配電盤'],['1519','配電盤與統包工程'],['1529','配電盤與太陽能電廠']]],
+ ['cable','電力電纜','從變電所送到城市地下，最高 345 kV。',[['1608','345 kV 超高壓電纜'],['1609','161 kV 與 345 kV 電纜'],['1618','345 kV 超高壓電纜'],['1612','電力電纜'],['1605','電線電纜與銅材']]]],
+ x:['儲能與再生能源',[['6873','太陽能與儲能電廠'],['7740','儲能系統'],['1504','馬達與機電工程']]]},
+bldg:{n:'大樓',en:'Building',s:'蓋一棟大樓會用到的材料與工程',c:['中鋼','PVC','環球水泥'],p:[
+ ['rebar','鋼筋','埋在混凝土裡，負責承受拉力。',[['2006','鋼筋與 H 型鋼'],['2015','鋼筋與線材'],['2038','鋼筋'],['2028','鋼筋']]],
+ ['steel','鋼骨結構','高樓的骨架，用 H 型鋼與鋼板焊接組成。',[['2013','鋼結構工程'],['2211','鋼結構工程'],['2006','H 型鋼'],['2002','鋼板']]],
+ ['conc','混凝土與水泥','基樁、地基與每一層樓板。',[['1101','水泥'],['1102','水泥'],['2504','預拌混凝土'],['1104','水泥與預拌混凝土'],['1103','水泥'],['1108','水泥']]],
+ ['lift','電梯','高樓的垂直交通，安裝後還有長期維修收入。',[['4506','電梯與電扶梯'],['5016','電梯用鋼索']]],
+ ['glass','玻璃帷幕','整片玻璃掛在外牆，隔熱也採光。',[['1802','平板玻璃與加工玻璃'],['1603','鋁窗帷幕與電線電纜']]],
+ ['pipe','水電管線','給水、排水、消防與電線。',[['1303','PVC 管材'],['1305','PVC 管材與建材'],['1612','建築用電線']]],
+ ['bath','衛浴、磁磚與塗料','完工前最後進場的裝修材料。',[['1810','衛浴設備'],['1817','衛浴設備'],['1806','磁磚'],['1726','建築塗料']]]],
+ x:['營造廠與建設公司',[['2597','營造，以預鑄工法為主'],['2546','營造，承攬廠房與住宅'],['2535','營造，承攬廠房與公共工程'],['2501','建設'],['2542','建設'],['2548','建設'],['5534','建設'],['5522','建設'],['2520','建設']]]},
+shoe:{n:'運動鞋',en:'Running Shoe',s:'一雙運動鞋的材料與代工',c:['Nike','Adidas','Under Armour','EVA'],p:[
+ ['lace','鞋帶與輔料','鞋帶、織帶、黏扣帶與鬆緊帶。',[['9938','黏扣帶、織帶與鞋帶'],['8404','黏扣帶與織帶']]],
+ ['upper','機能布鞋面','要透氣、要包覆，還要耐磨。',[['4426','三層立體網布'],['9938','工程網布鞋面'],['1476','彈性針織布與成衣'],['1464','機能性布料'],['1460','機能性布料']]],
+ ['pu','人工皮革','鞋頭、後跟與鞋眼片，補強容易磨損的地方。',[['1307','運動鞋用人工皮革'],['4303','合成皮'],['4714','合成皮與接著劑'],['6506','聚氨酯樹脂與防水布']]],
+ ['mid','中底與鞋墊','發泡材料決定軟硬、重量與回彈。',[['1304','EVA 原料'],['1308','EVA 原料'],['1735','TPU 與接著劑'],['1776','TPU 與聚氨酯樹脂']]],
+ ['out','大底','直接接觸地面，靠橡膠配方抓地。',[['8935','運動鞋底射出件'],['2103','合成橡膠']]]],
+ x:['把整雙鞋做出來的公司',[['9904','全球最大運動鞋代工'],['9910','Nike 主要代工廠'],['9802','戶外鞋代工'],['6768','足球鞋代工'],['6890','運動與戶外鞋代工'],['6965','New Balance 代工'],['4766','鞋用接著劑']]]},
+ship:{n:'貨櫃輪與港口',en:'Container Ship',s:'海運怎麼把貨送到你手上',c:['中鋼','Maersk'],p:[
+ ['box','貨櫃航運','固定航線、固定班期，運價跟著供需大幅波動。',[['2603','貨櫃航運'],['2609','貨櫃航運'],['2615','亞洲區間貨櫃航運']]],
+ ['port','碼頭與貨櫃場','卸船、堆放、拖運到內陸。',[['2607','貨櫃集散站與拖車'],['2613','貨櫃集散站'],['8367','港口裝卸與倉儲'],['5603','貨櫃拖車與重件運輸'],['5601','空櫃堆場']]],
+ ['hull','船體','造船廠把鋼板焊成船，再塗上防蝕塗料。',[['2208','商船與軍艦建造'],['1726','船舶塗料']]],
+ ['bulk','散裝航運','載鐵礦砂、煤炭與穀物，沒有固定航線。',[['2606','散裝航運'],['2637','中小型散裝船'],['2605','散裝航運'],['2612','散裝航運'],['2617','散裝航運'],['5608','散裝航運'],['2641','中小型散裝船']]],
+ ['fwd','貨運承攬與陸運','替貨主訂艙位、報關、安排卡車。',[['2636','海空運承攬'],['5609','空運與海運承攬'],['2643','空運承攬，以電子業為主']]]]}};
+const O=['accel','rack','cpo','mem','phone','ev','fw','drone','plane','grid','bldg','shoe','ship'],H4=['cpo','mem','fw','plane'];
 const RM=matchMedia('(prefers-reduced-motion:reduce)'),wide=()=>innerWidth>900,cl=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),sm=x=>{x=cl(x);return x*x*(3-2*x)};
 const ix=c=>byCode.get('tw:'+c),co=([c,w])=>{const i=ix(c);return i==null?'':`<a href="#/stock/${esc(M.s[i])}"><b>${esc(M.n[i])}<small>${c}</small></b><span class="num">${px(M.px[i])}</span><span class="num ${ud(M.ch[i])}">${P(M.ch[i]==null?null:M.ch[i]/100,2)}</span><em>${esc(w)}</em></a>`},nm=c=>{const i=ix(c);return i==null?c:M.n[i].replace(/\*$/,'')};
 const firms=d=>new Set(d.p.flatMap(p=>p[3].map(x=>x[0])).concat((d.x?.[1]||[]).map(x=>x[0])).filter(c=>ix(c)!=null));
@@ -79,9 +156,9 @@ window.EA_home=async el=>{const br=tw=>{let n=0,u=0,d=0;for(let i=0;i<M.N;i++)if
   el.innerHTML=`<section class="tale" id="tale"><div class="pin" id="pin">
     <div class="copy" id="c0"><h1>拆開產品，<br>看見台灣供應鏈。</h1><p>AI 加速器有八組零件，每一組都找得到台灣公司。背後的圖案是兩個波源互相干涉，左邊是台股，右邊是美股，強弱跟著最近一個交易日的上漲家數比例。</p><div class="act"><button type="button" class="btn" id="go">看它拆開</button><a class="btn ol" href="#/today">今天的市場</a></div></div>
     <div class="lbs" id="lbs"></div><div class="cap" id="c1"><p id="ct"></p></div>
-    <div class="copy" id="c2"><h2>換一個產品拆開看</h2><div class="pk">${O.map(k=>`<a href="#/parts/${k}"><b>${PD[k].n}</b><small>${PD[k].p.length} 組零件，${firms(PD[k]).size} 家台灣公司</small></a>`).join('')}</div></div></div></section>
+    <div class="copy" id="c2"><h2>換一個產品拆開看</h2><div class="pk">${H4.map(k=>`<a href="#/parts/${k}"><b>${PD[k].n}</b><small>${firms(PD[k]).size} 家台灣公司</small></a>`).join('')}</div><p class="all"><a class="btn" href="#/industry">看全部十七條供應鏈</a></p></div></div></section>
   <div class="w home"><div class="sec">${sh('',`台股 ${Math.round(a.u/a.n*100)}% 上漲，美股 ${Math.round(b.u/b.n*100)}% 上漲`,`台股為 ${cl_('tw')}，美股為 ${cl_('us')}。`,`<a class="btn ol" href="#/today">看完整行情</a>`)}<div class="g2">${[['tw','台股漲幅前五',true],['us','美股漲幅前五',false]].map(([k,t,w])=>`<div class="card"><h3>${t}</h3><ul class="rk">${top5(w)}</ul></div>`).join('')}</div></div>
-  <div class="sec">${sh('','從這裡開始')}<div class="pls go4">${[['#/stock','查一檔股票','價格、籌碼、財務、預估與供應鏈，四千九百多檔台股與美股放在同一頁看。'],['#/screen','用條件找股票','每個條件都附上過去的回測結果，先知道有沒有用再選。'],['#/strategy','看策略名單',`${ST?ST.tw.length+ST.us.length:14} 個策略目前符合的股票，以及 2011 年以來的績效。`],['#/library','讀筆記與供應鏈','一千七百多家台股公司的上下游，以及 54 本書的筆記。']].map(([u,t,p])=>`<a href="${u}"><h3>${t}</h3><span>${p}</span></a>`).join('')}</div></div></div>`;
+  <div class="sec">${sh('','從這裡開始')}<div class="pls go4">${[['#/stock','查一檔股票','價格、籌碼、財務、預估與供應鏈，四千九百多檔台股與美股放在同一頁看。'],['#/screen','用條件找股票','每個條件都附上過去的回測結果，先知道有沒有用再選。'],['#/strategy','看策略名單',`${ST?ST.tw.length+ST.us.length:14} 個策略目前符合的股票，以及 2011 年以來的績效。`],['#/industry','看懂一條供應鏈','十七條供應鏈的上中下游，每個位置有哪些台灣公司，今天哪一條最強。']].map(([u,t,p])=>`<a href="${u}"><h3>${t}</h3><span>${p}</span></a>`).join('')}</div></div></div>`;
   const at=location.hash,tale=$('#tale'),pin=$('#pin');document.body.classList.add('over');
   $('#go').onclick=()=>scrollTo({top:tale.offsetTop+(tale.offsetHeight-innerHeight)*.5,behavior:RM.matches?'auto':'smooth'});
   if(!await stage(pin)){tale.classList.add('flat');return}if(location.hash!==at)return;const L=labels($('#lbs'),d,k=>'#/parts/accel/'+k);S.show('accel');S.sel=null;S.focus=false;S.fz=0;S.home(true);S.floatAmp=RM.matches?0:.012;S.U.uAmp.value.set(.35+a.u/a.n,.35+b.u/b.n);S.U.uD.value=root.dataset.theme==='light'?0:.0;S.dark=0;S.left=1;S.dots=1;S.setT(0,true);S.oy=0;S.op=0;
@@ -90,7 +167,7 @@ window.EA_home=async el=>{const br=tw=>{let n=0,u=0,d=0;for(let i=0;i<M.N;i++)if
   const io=new IntersectionObserver(e=>{cv2=e[0].isIntersecting;if(pin.isConnected)document.body.classList.toggle('past',!cv2)},{rootMargin:'-62px 0px 0px 0px'});io.observe(pin);
   run((dt,t)=>{if(!pin.isConnected){io.disconnect();return false}if(!cv2)return;document.body.classList.toggle('past',tale.getBoundingClientRect().bottom<innerHeight-4);const q=cl((scrollY-tale.offsetTop)/(tale.offsetHeight-innerHeight)),lt=root.dataset.theme==='light',big=wide();
     const ex=q<.5?sm((q-.08)/.34):1-sm((q-.74)/.2),dk=q<.5?sm((q-.06)/.2):1-sm((q-.8)/.16);S.setT(ex,RM.matches);S.dark=dk;S.left=1-dk;
-    const k0=1-sm((q-.02)/.09),k2=sm((q-.93)/.06);S.U.uV.value=big?0:1-dk;S.shift=big?[.4*(1-dk),(.03+.09*k2)*(1-dk)]:[0,.2*(1-dk)+.06];S.box=big?[mix(.55,.6,dk),mix(.78,.8,dk)]:[.92,mix(.5,.62,dk)];S.oy=(q-.5)*1.5*dk+(RM.matches?0:Math.sin(t/4200)*.05);S.op=Math.sin(cl((q-.42)/.34)*Math.PI)*.22;
+    const k0=1-sm((q-.02)/.09),k2=sm((q-.93)/.06);S.U.uV.value=big?0:1-dk;S.shift=big?[.4*(1-dk),(.03+.09*k2)*(1-dk)]:[0,.2*(1-dk)+.06+.1*k2];S.box=big?[mix(.55,.6,dk),mix(.78,.8,dk)]:[.92,mix(.5,.62,dk)];S.oy=(q-.5)*1.5*dk+(RM.matches?0:Math.sin(t/4200)*.05);S.op=Math.sin(cl((q-.42)/.34)*Math.PI)*.22;
     show(c0,k0,-(1-k0)*40);show(c2,k2,(1-k2)*30);L.draw(big?sm((ex-.82)/.16)*(q>.3?1:0):0,null);
     /* 手機放不下引線，改成一次介紹一個零件 */const s=big?0:sm((ex-.7)/.2);show(c1,s);if(s>.02){const i=Math.min(seq.length-1,Math.floor(cl((q-.34)/.44)*seq.length));if(i!==cur){cur=i;const p=seq[i];ct.innerHTML=`<b>${p[1]}</b>${p[3].map(x=>esc(nm(x[0]))).join('、')}`;S.sel=p[0]}}else if(cur>=0){cur=-1;S.sel=null}
     const n=!lt||dk>.5?'on-dark':'on-light';if(n!==tone){document.body.classList.remove('on-dark','on-light');document.body.classList.add(tone=n)}
@@ -99,14 +176,14 @@ const mix=(a,b,t)=>a+(b-a)*t,cl_=k=>`${md(M.date[k])} ${M.live?.[k]?'盤中':'�
 const top5=tw=>{const L=[];for(let i=0;i<M.N;i++)if(isTW(i)===tw&&M.cap[i]>=(tw?309:300)&&M.ch[i]!=null)L.push(i);return L.sort((a,b)=>M.ch[b]-M.ch[a]).slice(0,5).map(i=>row(M.s[i])).join('')};
 /* ---------- 拆解頁 ---------- */
 let lastT=null;
-window.EA_parts=async(el,a)=>{let[k,part]=(a||'').split('/');if(!PD[k])k='accel';const d=PD[k];if(!d.p.some(p=>p[0]===part))part='';const same=$('#ptp')&&S&&S.id===k&&$('#ptp').dataset.k===k;
-  const panel=()=>{const p=d.p.find(x=>x[0]===part);$('#pb').innerHTML=p?`<p><a class="bk" href="#/parts/${k}">全部零件</a></p><h2>${p[1]}</h2><p class="ds">${p[2]}</p><h3>台灣公司</h3><div class="fm">${p[3].map(co).join('')}</div>${p[4]?`<p class="nt">${p[4]}</p>`:''}<div class="nx">${(i=>[[d.p[(i+d.p.length-1)%d.p.length],'上一個'],[d.p[(i+1)%d.p.length],'下一個']])(d.p.indexOf(p)).map(([q,t],i)=>`<a class="btn${i?'':' ol'}" href="#/parts/${k}/${q[0]}">${t}：${q[1]}</a>`).join('')}</div>`
-    :`<h3>零件</h3><div class="pl">${d.p.map((p,i)=>`<a href="#/parts/${k}/${p[0]}" data-hv="${p[0]}"><i class="num">${i+1}</i><b>${p[1]}</b><small>${p[3].map(x=>esc(nm(x[0]))).join('、')}</small></a>`).join('')}</div>${d.x?`<h3>${d.x[0]}</h3><div class="fm">${d.x[1].map(co).join('')}</div>`:''}<h3>相關供應鏈</h3><div class="chs">${d.c.map(c=>`<a class="pill" href="#/chain/${encodeURIComponent(c)}">${c}</a>`).join('')}</div><p class="nt">模型為示意，比例與排列經過簡化，不代表任何品牌的實際產品。公司與零件的對應來自本站供應鏈資料，由 AI 整理公開資訊而成，引用前請查公司公告。</p>`;
+window.EA_parts=async(el,a)=>{let[k,part]=(a||'').split('/');if(!PD[k])k='accel';const d=PD[k],G=EA_IND.find(x=>x.m===k),U=/^(fin|petro|steel|food)$/.test(k)?'環節':'零件';if(!d.p.some(p=>p[0]===part))part='';const same=$('#ptp')&&S&&S.id===k&&$('#ptp').dataset.k===k;
+  const panel=()=>{const p=d.p.find(x=>x[0]===part);$('#pb').innerHTML=p?`<p><a class="bk" href="#/parts/${k}">全部${U}</a></p><h2>${p[1]}</h2><p class="ds">${p[2]}</p><h3>台灣公司</h3><div class="fm">${p[3].map(co).join('')}</div>${p[4]?`<p class="nt">${p[4]}</p>`:''}<div class="nx">${(i=>[[d.p[(i+d.p.length-1)%d.p.length],'上一個'],[d.p[(i+1)%d.p.length],'下一個']])(d.p.indexOf(p)).map(([q,t],i)=>`<a class="btn${i?'':' ol'}" href="#/parts/${k}/${q[0]}">${t}：${q[1]}</a>`).join('')}</div>`
+    :`<h3>${U}</h3><div class="pl">${d.p.map((p,i)=>`<a href="#/parts/${k}/${p[0]}" data-hv="${p[0]}"><i class="num">${i+1}</i><b>${p[1]}</b><small>${p[3].map(x=>esc(nm(x[0]))).join('、')}</small></a>`).join('')}</div>${d.x?`<h3>${d.x[0]}</h3><div class="fm">${d.x[1].map(co).join('')}</div>`:''}<h3>相關供應鏈</h3><div class="chs">${d.c.map(c=>`<a class="pill" href="#/chain/${encodeURIComponent(c)}">${c}</a>`).join('')}</div><p class="nt">模型為示意，比例與排列經過簡化，不代表任何品牌的實際產品。公司與零件的對應來自本站供應鏈資料，由 AI 整理公開資訊而成，引用前請查公司公告。</p>`;
     $('#ptp').classList.toggle('one',!!p);if(S){S.sel=p?part:null;S.focus=!!p;for(const e of $$('#lbs .lb'))e.classList.toggle('on',e.dataset.pt===part)}};
   if(same){panel();$('#ptp').scrollTop=0;if(!wide()&&part)$('#pb').scrollIntoView({block:'start',behavior:RM.matches?'auto':'smooth'});return}
   el.innerHTML=`<div class="pt"><div class="stg on" id="stg"><div class="lbs" id="lbs"></div><div class="dts" id="dts"></div><div class="ctl"><span class="hs">拖動旋轉</span><label>拆解<input type="range" id="ex" min="0" max="100" value="0" aria-label="拆解程度"></label><button type="button" id="rs">復位視角</button></div></div>
-   <aside class="ptp" id="ptp" data-k="${k}"><h1>${d.n}</h1><p class="sb">${d.s}</p><p class="ds">${d.p.length} 組零件，對應 ${firms(d).size} 家台灣公司。</p><div class="sw" role="group" aria-label="產品">${O.map(o=>`<a class="pill" href="#/parts/${o}"${o===k?' aria-current="true"':''}>${PD[o].n}</a>`).join('')}</div><div id="pb"></div></aside></div>`;
-  document.body.classList.add('over','split');panel();const at=location.hash,stg=$('#stg'),ex=$('#ex');if(!await stage(stg))return;if(!stg.isConnected)return;
+   <aside class="ptp" id="ptp" data-k="${k}"><h1>${d.n}</h1><p class="sb">${d.s}</p><p class="ds">${d.p.length} 個${U}，對應 ${firms(d).size} 家台灣公司。</p><p class="gd"><a class="btn" href="#/industry/${G.id}">看這條供應鏈的上中下游</a></p><div class="sw" role="group" aria-label="${G.g}">${EA_IND.filter(x=>x.g===G.g).map(x=>`<a class="pill" href="#/parts/${x.m}"${x.m===k?' aria-current="true"':''}>${PD[x.m].n}</a>`).join('')}<a class="pill" href="#/industry">其他供應鏈</a></div><div id="pb"></div></aside></div>`;
+  document.body.classList.add('over','split');panel();{const w=$('.sw'),c=w.querySelector('[aria-current]');if(c)w.scrollLeft=c.offsetLeft-w.offsetLeft-(w.clientWidth-c.offsetWidth)/2}const at=location.hash,stg=$('#stg'),ex=$('#ex');if(!await stage(stg))return;if(!stg.isConnected)return;
   S.show(k);S.sel=part||null;S.focus=!!part;S.fz=0;S.U.uV.value=0;S.floatAmp=0;S.shift=[0,0];S.oy=S.op=0;S.dark=1;S.left=0;S.dots=.8;S.U.uD.value=1;S.U.uL.value=0;S.home(true);S.setT(RM.matches?1:0,true);let auto=RM.matches?0:1,at0=0;ex.value=RM.matches?100:0;cv.setAttribute('aria-label',`${d.n} 3D 拆解圖`);
   const size=()=>{const r=stg.getBoundingClientRect();S.resize(r.width,r.height);S.box=wide()?[r.width>1180?.62:.54,.8]:[.9,.78]};size();S.ro?.disconnect();S.ro=new ResizeObserver(()=>{size();S.render()});S.ro.observe(stg);
   const L=labels($('#lbs'),d,q=>`#/parts/${k}/${q}`),D=$('#dts');D.innerHTML=d.p.map((p,i)=>`<a href="#/parts/${k}/${p[0]}" data-pt="${p[0]}" aria-label="${p[1]}">${i+1}</a>`).join('');const DA=[...D.children];

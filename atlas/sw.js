@@ -1,5 +1,5 @@
 /* 看過的內容先用快取顯示，同時在背景抓新版；新聞與資料狀態先走網路，2.5 秒沒回應才用快取。離線時仍可看上一次的資料。 */
-const V = 'ea-3', LIVE = /\/data\/(ns|mops|meta)\.json$/, MINE = /^\/(index\.html|[\w-]+\.(js|css|woff2)|data\/.+)?$/;
+const V = 'ea-3', LIVE = /\/data\/(ns|mops|meta)\.json$/, MINE = /^\/(index\.html|[\w-]+\.(js|css|woff2)|pic\/[\w-]+\.webp|data\/.+)?$/;
 self.addEventListener('install', () => self.skipWaiting());
 /* 換大版時清掉舊快取，並讓開著的頁面自動換成新版 */
 self.addEventListener('activate', e => { e.waitUntil((async () => {
