@@ -16,7 +16,7 @@ import sys
 import time
 from pathlib import Path
 
-from common import STOCK
+from common import STOCK, repair
 
 HERE = Path(__file__).resolve().parent
 LIST = HERE / "watch.csv"
@@ -272,12 +272,15 @@ def news_google(q):
 TVDATA = {}
 
 
+EXCH = {}   # 美股代號 → 交易所；不指定交易所時，TradingView 會把 DTE 對到德國電信、ALV 對到安聯
+
+
 def tv_symbol(sym):
     if sym.endswith(".TW"):
         return "TWSE:" + code_of(sym)
     if sym.endswith(".TWO"):
         return "TPEX:" + code_of(sym)
-    return sym.replace("-", ".")
+    return (EXCH[sym] + ":" if EXCH.get(sym) else "") + sym.replace("-", ".")
 
 
 def tv_batch(syms, chunk=150, wait=40):
@@ -335,7 +338,7 @@ def tv_pack(sym, ccy):
         return None
     f = fx_rate(x["ccy"], ccy) if x.get("ccy") and ccy and x["ccy"] != ccy else 1.0
     cv = lambda v: None if v is None else r4(v * f)
-    return {"ccy": ccy or x.get("ccy"), "fy": [[y, cv(a), cv(e)] for y, a, e in x["fy"]]}
+    return {"ccy": ccy or x.get("ccy"), "x": tv_symbol(sym).partition(":")[0] if ":" in tv_symbol(sym) else None, "fy": [[y, cv(a), cv(e)] for y, a, e in x["fy"]]}
 
 
 # ---------- 關鍵轉折:近一年漲跌超過 20% 的三段波段,搜尋轉折點前後的新聞(已搜過的轉折點沿用上一版)
@@ -729,7 +732,10 @@ def fetch_one(sym, name):
     for x in nws:
         x.setdefault("tz", x["t"])
         x.setdefault("sz", x.get("sum") or "")
-    ops = {"surprise": earnings_hist(t, fx)}
+    sp = earnings_hist(t); te = num(info.get("trailingEps")); tot = sum(x["act"] or 0 for x in sp)
+    if fx != 1 and te and abs(tot * fx - te) < abs(tot - te):   # ADR 的季報 EPS 有時是當地貨幣、有時已是美元，看哪個接近近四季 EPS
+        sp = earnings_hist(t, fx)
+    ops = {"surprise": sp}
     if sym.endswith((".TW", ".TWO")):
         ops["monthly"] = tw_revenue_all().get(code_of(sym))
     nm0 = name or info.get("shortName") or ""
@@ -766,7 +772,7 @@ def fetch_one(sym, name):
         "industry": industry(info, sym), "news": nws, "events": events, "ops": ops, "last": px[-1][0],
         "tv": tv_pack(sym, ccy), "turns": turns(sym, px, info, name),
     }
-    return d
+    return repair(d)
 
 
 def summary_row(d):
@@ -852,6 +858,7 @@ def universe_yahoo():
         s, n, cap = x.get("symbol") or "", x.get("longName") or x.get("shortName") or "", num(x.get("marketCap")) or 0
         if (cap >= US_MIN_CAP and re.fullmatch(r"[A-Z][A-Z0-9-]{0,6}", s) and not re.search(r"-P[A-Z]?$", s)   # -PA、-PB 是特別股
                 and not _NOT_STOCK.search(f"{n} {x.get('shortName') or ''}")):
+            EXCH.setdefault(s, {"NYQ": "NYSE", "ASE": "AMEX"}.get(x.get("exchange"), "NASDAQ"))
             out.append((s, _SUFFIX.sub("", n).strip(" ,") or s, cap))
     return out
 
@@ -875,6 +882,7 @@ def universe_us():
             if (cap >= US_MIN_CAP and re.fullmatch(r"[A-Z][A-Z0-9-]{0,6}", s) and s not in seen
                     and not _NOT_STOCK.search(n)):
                 seen.add(s)
+                EXCH[s] = ex.upper()
                 out.append((s, _SUFFIX.sub("", _SUFFIX.sub("", n)).strip(" ,") or s, cap))
         print(f"[stock] 美股 {ex} 市值 ≥ {US_MIN_CAP / 1e9:.0f}B 共 {len(out) - n0} 檔", flush=True)
     if miss:   # Nasdaq 逾時或擋掉:改用 Yahoo 篩選器
@@ -908,7 +916,7 @@ def plan(n, market):
     for s, nm in uni:
         if s not in seen:
             seen.add(s)
-            items.append({"s": s, "n": nm})
+            items.append({"s": s, "n": nm, **({"x": EXCH[s]} if s in EXCH else {})})
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "universe.json").write_text(json.dumps({"market": market, "n": n, "items": items}, ensure_ascii=False), encoding="utf-8")
     print(f"[stock] 這次共 {len(items)} 檔,分成 {n} 份", flush=True)
@@ -1064,6 +1072,8 @@ def main():
     a = ap.parse_args()
     rows = read_list()
     dumps = {s for s, _ in parse_items(a.dump)}
+    if (OUT / "universe.json").exists():
+        EXCH.update({x["s"]: x["x"] for x in json.loads((OUT / "universe.json").read_text(encoding="utf-8"))["items"] if x.get("x")})
     if a.plan:
         return plan(a.plan, a.market)
     if a.merge:
