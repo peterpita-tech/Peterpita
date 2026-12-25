@@ -25,6 +25,16 @@ const IND=[
  d:[['上游','製造與設計',['mem.dram','mem.nand']],['中游','封測與晶片',['mem.die','mem.ctrl','mem.pmic']],['下游','模組與零件',['mem.heat','mem.pcb','mem.slot','mem.x']]],
  k:[['DRAM 與 NAND 合約價','TrendForce 每季公布預估與實際漲跌幅。'],['三大廠的產能分配','三星、SK 海力士與美光把產能轉去做高頻寬記憶體時，一般 DRAM 會變少。'],['模組廠的庫存金額','漲價時是獲利來源，跌價時要提列損失。']],
  o:'全球前三大 DRAM 廠是三星、SK 海力士與美光。台灣以利基型 DRAM、NOR、控制晶片與模組見長。',c:['DRAM','NAND Flash','DDR5','HBM']},
+{id:'pcb',n:'電路板與載板',g:'半導體與 AI',m:'pcb',q:['PCB','電路板','銅箔基板','CCL','載板','玻纖布','銅箔'],t:'所有電子零件的地基，層數愈多、材料愈好，訊號跑得愈快。',
+ w:'玻纖布浸上樹脂、兩面壓上銅箔，就是銅箔基板；再蝕刻出線路、一層層壓合、鑽孔鍍銅，就成了電路板。AI 伺服器用的板子層數多、材料等級高，單價是一般板子的好幾倍，所以高階玻纖布與銅箔的供應，會直接影響整條供應鏈的出貨。',
+ d:[['上游','原料',['pcb.glass','pcb.foil','pcb.film']],['中游','基板、鑽孔與設備',['pcb.ccl','pcb.drill','pcb.x']],['下游','成品與打件',['pcb.core','pcb.sub','pcb.flex','pcb.smt']]],
+ k:[['銅箔基板的報價','材料漲價通常先由基板廠宣布，再傳到電路板廠。'],['高層數板與載板的產能利用率','決定毛利率，法說會會更新。'],['高階材料的認證進度','通過晶片大廠認證之後，才會有穩定訂單。']],
+ o:'最高階的低熱膨脹玻纖布與載板用超薄銅箔以日本公司為主，ABF 絕緣膜由味之素供應。',c:['PCB','銅箔基板','玻纖布','銅箔','ABF 載板','HDI']},
+{id:'fab',n:'半導體設備與材料',g:'半導體與 AI',m:'fab',q:['半導體設備','資本支出','無塵室','矽晶圓','晶圓廠','建廠','擴產'],t:'晶圓廠先蓋無塵室、裝進機台，再天天消耗晶圓與化學品。',
+ w:'這條供應鏈有兩種生意。設備與廠務工程跟著晶圓廠的資本支出走，建廠高峰過後訂單會明顯減少；晶圓、化學品與零件更換屬於耗材，產線開著就要用。台灣公司強在零件、濕製程、封裝設備與廠務工程。',
+ d:[['上游','晶圓、光罩與化學品',['fab.wafer','fab.mask','fab.chem','fab.pad']],['中游','設備與零件',['fab.cham','fab.part','fab.foup']],['下游','建廠、檢測與服務',['fab.pipe','fab.probe','fab.x']]],
+ k:[['台積電的資本支出','每季法說會更新，是設備與廠務訂單的源頭。'],['廠務工程公司的在手訂單','工程期長，在手訂單能看出未來一到兩年的營收。'],['矽晶圓的長約與現貨價','反映晶圓廠的庫存高低。']],
+ o:'曝光、蝕刻與薄膜等主要機台由艾司摩爾、應用材料、科林研發與東京威力科創供應。',c:['Applied Materials','ASML','Lam Research','矽晶圓','光阻液','CMP','EUV']},
 /* ---------- 終端產品 ---------- */
 {id:'phone',n:'智慧型手機',g:'終端產品',m:'phone',q:['iPhone','手機','蘋果'],t:'台灣公司負責晶片、鏡頭、電路板、機殼與組裝。',
  w:'手機市場成熟，總量成長有限，成長主要來自規格升級，例如鏡頭、摺疊轉軸與散熱。蘋果新機多在第三季開始拉貨，相關公司的營收有明顯的淡旺季。',
@@ -36,6 +46,11 @@ const IND=[
  d:[['上游','材料與元件',['ev.batt','ev.inv','ev.ecu']],['中游','動力與感測',['ev.motor','ev.gear','ev.obc','ev.sense','ev.hud']],['下游','車身、充電與整車',['ev.body','ev.lamp','ev.wheel','ev.port','ev.x']]],
  k:[['主要車廠的交車量','特斯拉每季初公布上一季數字。'],['各國補助與關稅','影響車價與工廠設在哪裡。'],['碳化矽等功率元件的價格','成本下降會加快普及。']],
  o:'電池芯以中國、韓國與日本公司為主。',c:['電動車','Tesla','碳化矽']},
+{id:'robot',n:'機器人',g:'終端產品',m:'robot',q:['機器人','人形','Optimus','減速機','自動化'],t:'用馬達、減速機與螺桿代替肌肉，用鏡頭與晶片判斷環境。',
+ w:'工廠用的機械手臂是成熟市場，跟著製造業的設備投資起伏。人形機器人還在小量試產，一台需要幾十個關節，每個關節都有馬達與減速機，市場的期待因此先落在傳動零件廠身上，實際營收占比多半還不高。',
+ d:[['上游','傳動零件',['robot.screw','robot.gear']],['中游','動力、感測與控制',['robot.motor','robot.ctrl','robot.brain','robot.eye']],['下游','整機與系統整合',['robot.arm','robot.x']]],
+ k:[['上銀等傳動元件廠的月營收','反映工具機與自動化設備的景氣，是最快的線索。'],['特斯拉 Optimus 的量產時程','時程調整過好幾次，有實際出貨量才會帶動零件廠營收。'],['日本工具機訂單','每月公布，常被當成全球製造業設備投資的先行指標。']],
+ o:'諧波減速機、伺服系統與機器人整機的主要品牌在日本、德國與中國，運算晶片以輝達為主。',c:['機器人','人形機器人','滾珠螺桿','諧波減速機','FANUC','Tesla']},
 /* ---------- 資安與金融 ---------- */
 {id:'fw',n:'資訊安全',g:'資安與金融',m:'fw',q:['資安','駭客','網路攻擊','勒索'],t:'保護企業的網路、電腦與資料，收入以訂閱與長期合約為主。',
  w:'國際大廠設計防火牆與軟體，台灣公司主要在三個位置：替他們製造主機、代理產品，以及替企業監控與維護。金融業、上市櫃公司與政府機關依規定要配置資安人力與設備，是穩定的需求來源。',
@@ -60,6 +75,11 @@ const IND=[
  d:[['上游','特殊合金與扣件',['plane.bolt']],['中游','飛機零件',['plane.body','plane.eng','plane.gear','plane.cabin','plane.avio']],['下游','航空公司與維修',[['航空公司','靠載客與載貨賺錢，油價與票價影響最大。',[['2618','客運與貨運'],['2610','客運與貨運'],['2646','客運'],['6757','低成本航空']]],['飛機維修','飛行時數增加，維修需求就增加。',[['2645','民航機維修與改裝'],['2630','軍機與民航機維修']]]]]],
  k:[['波音與空中巴士的月產量','決定零件廠的出貨節奏。'],['航空燃油價格','航空公司最大的成本之一。'],['載客率與票價','航空公司每月公布營收與載客數字。']],
  o:'整架飛機與整顆引擎由歐美公司製造。',c:['Boeing','Airbus','GE Aerospace','Safran']},
+{id:'leo',n:'低軌衛星',g:'國防與航太',m:'leo',q:['低軌衛星','衛星','星鏈','Starlink','SpaceX'],t:'幾千顆衛星在五百公里左右的高空繞行，把網路送到海上、山區與災區。',
+ w:'低軌衛星壽命約五年，必須不斷發射新的來補，所以需求來自兩端：天上的衛星，以及地面的天線與路由器。台灣公司多半替 SpaceX 與亞馬遜供應電路板、射頻元件與地面設備，發射愈密集、用戶愈多，拉貨愈快。',
+ d:[['上游','材料與射頻元件',['leo.board','leo.rfch']],['中游','衛星零件與天線',['leo.body','leo.ant']],['下游','地面設備與服務',['leo.gate','leo.dish','leo.router','leo.x']]],
+ k:[['SpaceX 與亞馬遜的發射次數','發射愈密集，電路板與射頻元件拉貨愈快。'],['用戶終端的出貨量與單價','降價會帶動用戶數，也會壓縮代工廠的毛利。'],['台灣的執照與商轉進度','電信三雄各自找了衛星夥伴，要看主管機關核發的執照。']],
+ o:'衛星整機、發射與營運由 SpaceX、亞馬遜與 Eutelsat OneWeb 等國外公司主導。',s:'電信公司的合作對象引自聯合新聞網與科技新報 2026 年的報導。',c:['低軌衛星','SpaceX','Starlink','Amazon','砷化鎵','氮化鎵']},
 /* ---------- 電力與原物料 ---------- */
 {id:'grid',n:'重電與電網',g:'電力與原物料',m:'grid',q:['台電','電網','變壓器','重電','用電'],t:'把電從發電廠安全送到工廠、機房與家裡的設備。',
  w:'台電的強韌電網計畫、美國老舊電網更新，以及資料中心用電增加，讓變壓器與開關設備的交期拉長。大型變壓器從接單到交貨常要一年以上，所以在手訂單比單月營收更能說明未來。',
@@ -76,27 +96,33 @@ const IND=[
  d:[['上游','煉鋼',['steel.furnace','steel.alloy']],['中游','軋延與加工',['steel.coil','steel.sus','steel.long']],['下游','結構與扣件',['steel.beam','steel.bolt']]],
  k:[['中鋼開出的盤價','國內鋼價的指標。'],['鐵礦砂、煤炭與廢鋼的價格','決定高爐與電爐的成本。'],['中國鋼材的出口量','出口增加時，亞洲鋼價承受壓力。']],
  o:'鐵礦砂與煤炭幾乎全部仰賴進口。',c:['中鋼','不鏽鋼','離岸風電']},
-/* ---------- 民生與營建 ---------- */
-{id:'bldg',n:'營建與水泥',g:'民生與營建',m:'bldg',q:['房市','建商','水泥','房貸','營建'],t:'從水泥、鋼筋到電梯，最後由建設公司賣出。',
+/* ---------- 民生、生技與營建 ---------- */
+{id:'bldg',n:'營建與水泥',g:'民生、生技與營建',m:'bldg',q:['房市','建商','水泥','房貸','營建'],t:'從水泥、鋼筋到電梯，最後由建設公司賣出。',
  w:'建設公司在交屋時才認列營收，每季獲利跳動很大，要看完工時程與已售未交屋的金額。營造廠看在手工程，近年廠房工程的占比提高。材料廠則跟著開工量與原料成本走。',
  d:[['上游','材料',['bldg.conc','bldg.rebar','bldg.glass']],['中游','工程與設備',['bldg.steel',['營造廠','承攬住宅、廠房與公共工程。',[['2597','營造，以預鑄工法為主'],['2546','營造，承攬廠房與住宅'],['2535','營造，承攬廠房與公共工程'],['2543','土木與捷運工程'],['5521','公共工程']]],'bldg.lift','bldg.pipe']],['下游','建設公司與裝修',[['建設公司','買地、規劃、銷售，交屋時認列營收。',[['2501','建設'],['2542','建設'],['2548','建設'],['5534','建設'],['5522','建設'],['2520','建設']]],'bldg.bath']]],
  k:[['房貸利率與央行信用管制','影響買氣與建商的資金。'],['買賣移轉棟數','六都地政局每月初公布，全台數字由內政部彙整。'],['完工與交屋時程','決定建設公司哪一季認列營收。']],
  o:'',c:['環球水泥','中鋼','PVC']},
-{id:'shoe',n:'紡織與製鞋',g:'民生與營建',m:'shoe',q:['Nike','成衣','製鞋','寶成','儒鴻','紡織'],t:'從化纖、布料到成衣與球鞋，多數替國際品牌代工。',
+{id:'shoe',n:'紡織與製鞋',g:'民生、生技與營建',m:'shoe',q:['Nike','成衣','製鞋','寶成','儒鴻','紡織'],t:'從化纖、布料到成衣與球鞋，多數替國際品牌代工。',
  w:'台灣公司把研發留在國內，工廠多設在越南、印尼與柬埔寨。品牌客戶會先看自己的庫存再下單，所以 Nike、Lululemon 的庫存與展望，通常領先代工廠的訂單。',
  d:[['上游','纖維與鞋材',[['化學纖維','聚酯與尼龍，布料的起點。',[['1402','聚酯、回收聚酯與紡織'],['1409','聚酯與工程塑膠'],['1444','聚酯纖維與加工絲'],['1455','尼龍粒與尼龍絲'],['1440','聚酯棉與紡紗']]],'shoe.pu','shoe.mid','shoe.out']],['中游','布料與輔料',['shoe.upper','shoe.lace']],['下游','成衣與鞋類代工',[['成衣代工','替國際品牌縫製衣服。',[['1477','成衣代工'],['1476','針織布與成衣'],['4438','羽絨外套代工'],['1473','成衣代工'],['1451','牛仔布與牛仔褲']]],'shoe.x']]],
  k:[['國際品牌的庫存與財測','庫存下降之後，訂單才會回來。'],['美國關稅與東南亞工資','影響代工廠的成本與報價。'],['新台幣匯率','多數訂單以美元報價，升值會壓縮毛利率。']],
  o:'',c:['Nike','Adidas','Lululemon','Under Armour']},
-{id:'ship',n:'航運',g:'民生與營建',m:'ship',q:['航運','貨櫃','長榮','陽明','萬海','運價','紅海'],t:'貨櫃船載成品，散裝船載原料，承攬業者替貨主安排全程。',
+{id:'ship',n:'航運',g:'民生、生技與營建',m:'ship',q:['航運','貨櫃','長榮','陽明','萬海','運價','紅海'],t:'貨櫃船載成品，散裝船載原料，承攬業者替貨主安排全程。',
  w:'運價由供需決定。新船交付、港口塞港與航道繞行都會改變運力，運價漲跌可以到好幾倍，獲利波動因此很大。貨櫃看上海出口集裝箱運價指數（SCFI），散裝看波羅的海乾散貨指數（BDI）。',
  d:[['上游','造船與港口',['ship.hull','ship.port']],['中游','船公司',['ship.box','ship.bulk']],['下游','承攬與陸運',['ship.fwd']]],
  k:[['SCFI 運價指數','每週五公布，反映貨櫃現貨運價。'],['BDI 運價指數','每個交易日公布，反映鐵礦砂、煤炭與穀物的運輸需求。'],['新船交付與航道狀況','新船增加運力，繞道則消耗運力。']],
  o:'',c:['Maersk','中鋼']},
-{id:'food',n:'食品與通路',g:'民生與營建',m:'food',q:['超商','食品','統一','7-ELEVEN','全家','餐飲'],t:'從飼料、油脂到超商與餐廳，需求穩定，成本看國際穀物。',
+{id:'food',n:'食品與通路',g:'民生、生技與營建',m:'food',q:['超商','食品','統一','7-ELEVEN','全家','餐飲'],t:'從飼料、油脂到超商與餐廳，需求穩定，成本看國際穀物。',
  w:'台灣的黃豆、玉米與小麥幾乎都靠進口，國際穀價與匯率決定上游的成本。品牌與通路離消費者近，比較有能力調整售價；超商的鮮食與咖啡是單店營收成長的主要來源。',
  d:[['上游','原料',['food.feed','food.oil']],['中游','食品品牌',['food.brand']],['下游','通路與餐飲',['food.store','food.eat']]],
  k:[['黃豆、玉米與小麥的價格','以芝加哥期貨交易所的報價為準。'],['新台幣匯率','升值會降低進口成本。'],['基本工資與展店數','影響超商與餐飲業的成本和成長。']],
- o:'',c:['統一','統一超','全家','全聯','Costco']}];
+ o:'',c:['統一','統一超','全家','全聯','Costco']},
+{id:'bio',n:'生技醫療',g:'民生、生技與營建',m:'bio',q:['新藥','生技','藥證','FDA','醫材','臨床','藥局'],t:'從藥的原料、代工與新藥，到醫院和藥局用的器材。',
+ w:'同樣叫生技股，賺錢方式差很多。原料藥、學名藥與代工廠靠訂單和產能；新藥公司在拿到藥證之前幾乎沒有營收，股價看的是臨床結果；隱形眼鏡與醫療耗材則是穩定出貨的製造業。先分清楚是哪一種，再看數字。',
+ d:[['上游','原料與代工',['bio.api','bio.cdmo']],['中游','藥品',['bio.pill','bio.drug','bio.cell']],['下游','醫材、設備與通路',['bio.lens','bio.meter','bio.joint','bio.tube','bio.x']]],
+ k:[['臨床試驗與藥證的公告','新藥公司最重要的日期，結果常在一天內反映在股價上。'],['藥華藥的月營收','看美國與日本的銷售是否持續增加。'],['代工廠的在手訂單','保瑞每季說明，反映國際藥廠委外的速度。']],
+ o:'醫學影像、手術機器人與多數專利藥來自歐美大廠。',s:'公司業務整理自各公司 2026 年法說會與新聞報導。',c:[]},
+];
 /* 沒有單一產品可以拆的產業，零件寫在這裡（同樣交給 3D 頁使用） */
 const MORE={
 fin:{n:'金融',en:'Finance',s:'錢從哪裡來、經過誰、到哪裡去',c:['LINE Pay'],p:[
@@ -125,7 +151,58 @@ food:{n:'食品與通路',en:'Food',s:'從穀物到餐桌',c:['統一','統一�
  ['oil','油脂與麵粉','進口黃豆與小麥，加工後賣給食品廠與餐廳。',[['1232','大豆沙拉油'],['1702','油脂、冷凍麵糰與冰品'],['1229','麵粉與轉投資']]],
  ['brand','食品與飲料品牌','超市與超商架上看得到的商品。',[['1216','綜合食品，並控股統一超商'],['1201','乳品、飲料與調味品'],['1227','燕麥與營養食品'],['1231','零食與超商鮮食代工'],['1234','飲料']]],
  ['store','便利商店','店數多，鮮食與咖啡的毛利率較高。',[['2912','7-ELEVEN'],['5903','全家便利商店']]],
- ['eat','連鎖餐飲','看展店數、翻桌率與人事成本。',[['2727','多品牌餐廳'],['2753','鍋貼與水餃連鎖'],['7705','牛肉麵連鎖'],['2723','烘焙與飲料'],['1268','自助餐廳']]]]}};
+ ['eat','連鎖餐飲','看展店數、翻桌率與人事成本。',[['2727','多品牌餐廳'],['2753','鍋貼與水餃連鎖'],['7705','牛肉麵連鎖'],['2723','烘焙與飲料'],['1268','自助餐廳']]]]},
+leo:{n:'低軌衛星',en:'LEO Satellite',s:'天上的衛星，以及地面的天線與路由器',c:['低軌衛星','SpaceX','Starlink'],p:[
+ ['ant','衛星天線與濾波器','把訊號集中成一道光束，並濾掉不要的頻段。',[['3491','濾波器、雙工器與追星天線'],['7812','毫米波天線模組'],['3138','天線設計與量測']]],
+ ['rfch','射頻晶片與封裝','放大微弱的高頻訊號，多用砷化鎵與氮化鎵製造。',[['3105','砷化鎵與氮化鎵晶圓代工'],['5222','微波功率放大器'],['6568','衛星接收射頻晶片'],['6271','射頻模組封裝']]],
+ ['board','衛星用電路板','要承受劇烈溫差與震動，可靠度要求高。',[['2313','衛星與地面終端電路板'],['2367','衛星用電路板'],['2383','高頻銅箔基板']]],
+ ['body','機構件與馬達','衛星外殼、太陽能板的展開機構與姿態控制。',[['3178','衛星精密零件'],['4590','衛星用馬達'],['1609','馬達用漆包線']]],
+ ['gate','地面站','把衛星訊號接進骨幹網路。',[['4916','Starlink 地面站電路板與組裝'],['3491','地面站天線與濾波器']]],
+ ['dish','用戶天線','裝在屋頂或車船上，自動追蹤頭頂的衛星。',[['6285','用戶端天線與網通設備'],['3062','用戶端地面接收設備'],['2485','地面接收設備'],['6715','終端用射頻線材'],['6928','強固型衛星終端']]],
+ ['router','路由器','把收到的訊號分給屋內的手機與電腦。',[['4906','Starlink 用戶路由器'],['2419','用戶端路由器']]]],
+ x:['把衛星服務帶進台灣的電信公司',[['2412','OneWeb 台灣獨家代理'],['3045','與 AST SpaceMobile 合作'],['4904','與 Amazon Leo 合作']]]},
+robot:{n:'人形機器人',en:'Humanoid Robot',s:'一台人形機器人與一支協作手臂的典型結構',c:['機器人','人形機器人','滾珠螺桿','諧波減速機'],p:[
+ ['eye','視覺系統','用鏡頭找出物體的位置、距離與形狀。',[['2359','3D 機器視覺系統'],['5474','影像擷取與視覺模組']]],
+ ['brain','運算電腦','在機器人身上執行辨識與動作規劃。',[['2395','工業電腦與邊緣運算'],['6166','機器人控制平台'],['8234','機器人控制器'],['6922','車載與機器人運算平台']]],
+ ['ctrl','控制器與驅動器','每秒修正上千次位置與力道。',[['7750','控制器與伺服系統'],['2308','伺服驅動與自動化控制']]],
+ ['motor','馬達與關節模組','把馬達、減速機與編碼器做成一個關節。',[['4590','關節馬達'],['1504','馬達與關節模組'],['2308','伺服馬達']]],
+ ['gear','減速機','讓馬達轉得慢、出力大，每個關節都需要。',[['2049','諧波減速機'],['4583','行星減速機'],['1536','行星減速機零件'],['2233','人形機器人減速機零件']]],
+ ['screw','滾珠螺桿與線性滑軌','把旋轉變成直線推力，手腳伸縮靠它。',[['2049','滾珠螺桿與線性滑軌'],['1597','微型線性滑軌'],['4540','滾珠螺桿與線性滑軌'],['4576','線性馬達與定位平台']]],
+ ['arm','協作手臂','不需要圍欄，可以和人在同一張桌子上工作。',[['4585','協作機器人品牌'],['6188','達明的母公司'],['2049','工業機器人']]]],
+ x:['系統整合與自動化搬運',[['2464','自動化系統整合'],['6215','機器人代理與移動載具'],['8374','自動化零組件通路'],['6125','自動倉儲與無人搬運車'],['6438','無塵室自動搬運']]]},
+pcb:{n:'電路板',en:'Printed Circuit Board',s:'一片多層板從原料到打件',c:['PCB','銅箔基板','玻纖布','銅箔'],p:[
+ ['smt','打件','把晶片與電容焊上去，板子才能工作。',[['6278','表面黏著代工']]],
+ ['sub','IC 載板','把晶片的細線路放大，接到下方的電路板。',[['3037','ABF 與 BT 載板'],['8046','ABF 與 BT 載板'],['3189','ABF 與 BT 載板']]],
+ ['drill','鑽針','每片板子要鑽上萬個孔，鑽針用鈍就要換。',[['8021','微型鑽針'],['5498','鑽針與鑽孔代工']]],
+ ['film','乾膜光阻','貼上去曝光，決定哪些銅要留下。',[['1717','乾膜光阻']]],
+ ['foil','銅箔','比頭髮還薄，訊號與電力都走在上面。',[['8358','電解銅箔'],['4989','電解銅箔'],['1303','電解銅箔']]],
+ ['glass','玻纖布','用玻璃紗織成，讓板子不變形。',[['1815','玻纖紗與玻纖布'],['5340','玻纖布'],['5475','玻纖布'],['1802','玻纖紗與玻纖布'],['1303','玻纖紗與玻纖布']]],
+ ['ccl','銅箔基板','玻纖布浸樹脂，兩面壓上銅箔。',[['2383','高速銅箔基板'],['6274','高速銅箔基板'],['6213','高速銅箔基板'],['6672','特殊銅箔基板'],['1303','銅箔基板']]],
+ ['core','多層硬板','十幾到幾十層線路壓在一起，用鍍銅的小孔連接。',[['2368','伺服器高層數板'],['4958','手機與伺服器板'],['3044','伺服器、記憶體與車用板'],['2313','衛星與手機板'],['3037','高密度連接板'],['5469','電腦與車用板'],['3715','車用與伺服器板'],['2355','車用板'],['8155','伺服器板'],['2367','手機與衛星板'],['5439','伺服器與網通板'],['2316','多層硬板'],['4927','家電與車用板，泰國生產'],['6108','利基型硬板']]],
+ ['flex','軟板','可以彎折，用在手機轉角與電池。',[['6269','軟板'],['4958','軟板'],['6153','軟板']]]],
+ x:['生產與檢測設備',[['3563','光學檢測設備'],['3455','光學檢測設備'],['2467','壓膜與烘烤設備'],['6664','塗佈與烘烤設備'],['4577','雷射鑽孔設備'],['3498','自動化設備'],['3485','電鍍設備']]]},
+fab:{n:'半導體設備與材料',en:'Fab Tools',s:'一組真空鍍膜設備，以及晶圓廠天天用掉的材料',c:['Applied Materials','ASML','矽晶圓','光阻液'],p:[
+ ['cham','製程設備','在真空裡鍍膜，或用藥水清洗晶圓。',[['3131','濕製程設備'],['3583','濕製程設備與再生晶圓'],['6937','薄膜沉積設備'],['6187','點膠與貼合設備'],['6640','黏晶設備'],['5443','研磨與檢測設備'],['2467','烘烤與壓合設備']]],
+ ['part','設備零組件','腔體、密封環與靜電吸盤，用久了要更換。',[['3413','設備組裝與零組件'],['3178','精密零件'],['6532','晶圓夾持環與靜電吸盤'],['7556','密封環與陶瓷零件'],['8091','蝕刻與鍍膜設備零件']]],
+ ['foup','晶圓載具','晶圓在機台之間移動時住的盒子，隔絕灰塵。',[['3680','晶圓與光罩載具']]],
+ ['wafer','矽晶圓','所有晶片的底材。',[['6488','矽晶圓'],['5483','轉投資環球晶與台特化'],['6182','矽晶圓'],['3532','十二吋矽晶圓']]],
+ ['mask','光罩','把電路圖形投影到晶圓上的底片。',[['2338','光罩製造']]],
+ ['pad','研磨與再生晶圓','晶圓表面要磨到像鏡子一樣平。',[['1560','研磨用鑽石碟與再生晶圓'],['8028','再生晶圓與晶圓薄化']]],
+ ['chem','化學品與特殊氣體','清洗、蝕刻與顯影都要用，純度要求極高。',[['4749','光阻與清洗材料'],['1773','電子級溶劑'],['4755','顯影液與剝離液'],['4772','乙矽烷等特殊氣體'],['4768','蝕刻與清洗用特殊氣體'],['5234','封裝用剝離液與光阻'],['1711','光阻劑與研磨液']]],
+ ['pipe','廠務工程','無塵室、超純水、氣體與化學品管線。',[['2404','無塵室與廠務統包'],['6139','無塵室工程'],['5536','無塵室與機電工程'],['6196','廠務與設備整合'],['6691','空調與機電工程'],['6667','化學品與氣體供應系統'],['6613','化學品供應系統'],['6725','化學品供應系統'],['4770','氟素內襯儲槽與管線']]],
+ ['probe','檢測與分析','確認晶片能不能用，找出壞掉的原因。',[['6223','探針卡'],['6515','晶片測試座'],['6510','探針卡與測試板'],['2360','測試設備'],['6683','測試載板'],['3030','檢測設備'],['3587','材料分析'],['3289','可靠度驗證與材料分析'],['6830','材料分析']]]],
+ x:['材料通路、清洗與搬運',[['5434','材料與設備代理'],['3010','材料代理'],['3551','設備零件清洗'],['2464','廠內自動搬運'],['6438','廠內自動搬運']]]},
+bio:{n:'生技醫療',en:'Biotech & Medical',s:'從原料藥到藥局貨架',c:[],p:[
+ ['api','原料藥','藥品裡真正有療效的成分，做成粉末賣給藥廠。',[['1789','癌症用原料藥與針劑'],['4746','原料藥'],['4119','原料藥與中間體'],['1762','發酵與合成原料藥'],['1777','原料藥']]],
+ ['cdmo','藥品代工','替藥廠開發製程與量產，生物藥要在反應槽裡培養細胞。',[['6472','藥品代工與學名藥'],['6541','生物藥代工與生物相似藥'],['6589','生物藥代工'],['4726','生物藥代工']]],
+ ['drug','新藥與疫苗','自行開發，取得藥證後才能銷售。',[['6446','血液疾病新藥'],['6919','減脂新藥，臨床三期'],['4743','糖尿病足傷口用藥'],['4142','疫苗']]],
+ ['pill','學名藥與製劑','專利到期後推出的同成分藥，比的是品項與成本。',[['1795','困難學名藥'],['4105','癌症用藥與微脂體針劑'],['1720','學名藥'],['3705','學名藥與保健品']]],
+ ['cell','細胞治療','取出細胞，改造或培養後再輸回體內。',[['6712','細胞製備與 CAR-T'],['6949','CAR-T 細胞治療'],['1784','細胞製備與基因檢測']]],
+ ['lens','隱形眼鏡','以代工為主，外銷日本、中國與歐美。',[['6491','代工與自有品牌'],['6782','代工'],['1565','代工與自有品牌'],['4771','代工']]],
+ ['meter','血糖機','機器便宜賣，靠天天要用的試片賺錢。',[['4736','血糖機與檢測試片'],['4737','血糖機與試片'],['1733','血糖試片']]],
+ ['joint','骨科與心血管醫材','放進身體裡的零件，認證門檻高。',[['4129','人工關節'],['6499','心導管止血裝置']]],
+ ['tube','醫療耗材','一次性使用，需求跟著住院與洗腎人數走。',[['4107','洗腎管路'],['4126','抽痰管與傷口引流套']]]],
+ x:['設備、通路與醫療服務',[['7799','硼中子捕獲治療設備'],['4104','洗腎中心與醫材代理'],['3218','眼科診所與光學通路'],['8403','醫院管理與藥局'],['6469','連鎖藥局'],['4175','醫療用品連鎖']]]}};
 Object.assign(EA_PD,MORE);
 const PDX=EA_PD,ix=c=>byCode.get('tw:'+c),IM=new Map(IND.map(x=>[x.id,x]));
 /* 段落展開成 [名稱, 說明, 公司, 補充] */
@@ -135,18 +212,42 @@ const med=a=>{a=a.filter(v=>v!=null).sort((p,q)=>p-q);const n=a.length;return n?
 const stat=C=>{const I=[...C].map(ix).filter(i=>i!=null),ch=I.map(i=>M.ch[i]).filter(v=>v!=null),tr=I.map(i=>M.tr[i]).filter(v=>v!=null);return{I,n:I.length,ch:med(ch),u:ch.filter(v=>v>0).length,d:ch.filter(v=>v<0).length,N:ch.length,rg:med(I.map(i=>M.rg[i])),tr:tr.length?tr.filter(v=>v>0).length/tr.length*100:null}};
 const nm=n=>(/^[A-Z]/.test(n)?' ':'')+n,T0=v=>v==null?'—':P(v/100,2),R0=v=>v==null?'—':P(v/10),when=()=>`${md(M.date.tw)} ${M.live?.tw?'盤中':'收盤'}`;
 const pic=(x,k='')=>`<img src="pic/${x.m}.webp" alt="" width="720" height="480" loading="lazy" decoding="async"${k}>`;
-const SK={ch:['今日',x=>x.S.ch,x=>T0(x.S.ch)],rg:['營收年增',x=>x.S.rg,x=>R0(x.S.rg)],tr:['多方比例',x=>x.S.tr,x=>x.S.tr==null?'—':Math.round(x.S.tr)+'%']};let key='ch';
+/* 輪動：過去一週、一個月、三個月的中位數，由 rot.py 每天算好（千分之一為單位） */
+let RT=null;const rot=()=>get('data/rot.json').then(r=>{RT=r;for(const x of IND)x.R=r.c[x.id]||null}).catch(()=>{});
+const rr=(x,i)=>x.R&&x.R.r[i]!=null?x.R.r[i]/10:null,ex=(x,i)=>x.R&&x.R.r[i]!=null?(x.R.r[i]-RT.all[i])/10:null,pt=v=>v==null?'—':(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(1);
+const SK={ch:['今日',x=>x.S.ch,x=>T0(x.S.ch)],r0:['一週',x=>rr(x,0),x=>P(rr(x,0))],r1:['一個月',x=>rr(x,1),x=>P(rr(x,1))],r2:['三個月',x=>rr(x,2),x=>P(rr(x,2))],rg:['營收年增',x=>x.S.rg,x=>R0(x.S.rg)],tr:['多方比例',x=>x.S.tr,x=>x.S.tr==null?'—':Math.round(x.S.tr)+'%']};let key='ch';
 /* 強弱長條：0 在中間，往右是漲、往左是跌 */
 function rank(){const g=SK[key],L=[...IND].sort((a,b)=>(g[1](b)??-1e9)-(g[1](a)??-1e9)),mx=Math.max(...L.map(x=>Math.abs(g[1](x)||0)),1e-9),sg=key!=='tr';
   return L.map(x=>{const v=g[1](x)||0,w=Math.abs(v)/mx*(sg?50:100);return `<a href="#/industry/${x.id}"><b>${x.n}</b><i class="${sg?ud(v):'nt0'}${sg?'':' full'}"><s style="${sg?(v<0?`right:50%`:`left:50%`):'left:0'};width:${w.toFixed(1)}%"></s></i><span class="num ${sg?ud(v):''}">${g[2](x)}</span></a>`}).join('')}
-const firm=([c,w])=>{const i=ix(c);return i==null?'':`<a href="#/stock/${esc(M.s[i])}"><b>${esc(M.n[i].replace(/\*$/,''))}<small>${c}</small></b><span class="num ${ud(M.ch[i])}">${T0(M.ch[i])}</span><em>${esc(w)}</em></a>`};
+/* 四個階段：橫看三個月，直看最近一個月，都和全體台股的中位數相比 */
+const QD=[['領先','三個月與一個月都比一般股票強。',(a,b)=>a>0&&b>0],['改善','三個月落後，最近一個月轉強。',(a,b)=>a<=0&&b>0],['轉弱','三個月領先，最近一個月變弱。',(a,b)=>a>0&&b<=0],['落後','兩段期間都比一般股票弱。',(a,b)=>a<=0&&b<=0]];
+const quad=f=>IND.filter(x=>ex(x,2)!=null&&f(ex(x,2),ex(x,1))).sort((a,b)=>ex(b,1)-ex(a,1));
+const list=L=>L.length>4?L.slice(0,3).join('、')+` 等 ${L.length} 條`:L.join('、');
+function turn(){if(!RT)return'';const Q=QD.map(q=>[q[0],q[1],quad(q[2])]),H=[...IND].filter(x=>x.R).sort((a,b)=>ex(b,1)-ex(a,1)),n=x=>x.n;
+  const li=x=>`<li><a href="#/industry/${x.id}"><b>${x.n}</b><span class="num ${ud(ex(x,2))}">${pt(ex(x,2))}</span><span class="num ${ud(ex(x,1))}">${pt(ex(x,1))}</span></a></li>`;
+  return `<div class="sec">${sh('',Q[1][2].length?`正在轉強的是${nm(list(Q[1][2].map(n)))}`:`持續領先的是${nm(list(Q[0][2].map(n)))}`,`${md(RT.date)} 收盤。數字是公司漲跌幅的中位數，減去全體台股的中位數，單位為百分點。`)}<div class="qd">${Q.map(([t,w,L])=>`<div class="card"><h3>${t}<small>${L.length} 條</small></h3><p>${w}</p>${L.length?`<ul class="rk"><li class="hd"><span></span><span>三個月</span><span>一個月</span></li>${L.map(li).join('')}</ul>`:'<p class="mut">目前沒有。</p>'}</div>`).join('')}</div></div>
+  <div class="sec">${sh('','最近十二週，每週誰比較強','每格是五個交易日，日期為最後一天；顏色愈深，和一般股票差距愈大。依最近一個月排序。')}<div class="hm"><div class="hh"><span></span>${RT.wk.map(d=>`<span>${md(d)}</span>`).join('')}</div>${H.map(x=>`<a href="#/industry/${x.id}"><b>${x.n}</b>${x.R.w.map((v,i)=>`<i class="${ud(v)}" style="--h:${v==null?0:Math.min(100,Math.sqrt(Math.abs(v)/80)*100).toFixed(0)}" data-t="${esc(`<b>${x.n}</b><br>到 ${md(RT.wk[i])} 的五個交易日<br>比一般股票${v>=0?'多':'少'} ${Math.abs(v/10).toFixed(1)} 個百分點`)}">${pt(v/10)}</i>`).join('')}</a>`).join('')}</div>
+  <details class="how"><summary>強的會繼續強嗎？用十五年資料檢驗</summary><p>2011 到 2026 年，每二十個交易日把供應鏈依過去三個月的強弱排名。最強的五條，下個月平均比最弱的五條多漲 0.8 個百分點，十次有六次是對的，t 值 2.2；前半段只有 0.4，後半段才有 1.2。差距來自少數大漲的公司，改用中位數比，只剩 0.1 個百分點。</p><p>公司名單是現在整理的，回頭看會偏樂觀。改用官方產業分類，差距是 0.6 個百分點，t 值 1.9。所以這張表適合用來說明資金現在在哪裡，單獨拿來挑股票，證據還不夠。</p></details></div>`}
+/* 供應鏈、全體台股與加權指數的走勢，起點都是 100 */
+function draw3(s,x){const W=s.clientWidth||600,sm=W<560,H=sm?250:320,l=34,r=sm?10:128,t=12,b=26,D=RT.d,n=D.length,S=[[x.n,x.R.l,'goldm',2.6],['加權指數',RT.lt||[],'bluem',1.8],['全體台股平均',RT.la,'near',1.8]].filter(q=>q[1].length===n),al=S.flatMap(q=>q[1]),lo=Math.min(...al)-15,hi=Math.max(...al)+15,X=i=>l+(W-l-r)*i/(n-1),Y=v=>t+(H-t-b)*(1-(v-lo)/(hi-lo)),st=[50,100,200,250,500].find(q=>(hi-lo)/q<=6)||1000;let h='';
+  for(let v=Math.ceil(lo/st)*st;v<hi;v+=st)h+=`<line x1="${l}" x2="${W-r}" y1="${Y(v)}" y2="${Y(v)}" stroke="${css(v===1000?'rule2':'rule')}"/>`+T(l-7,Y(v)+4,v/10,{a:'end'});
+  let m='',lx=-99;D.forEach((d,i)=>{const k=d.slice(5,7);if(k!==m){if(i&&X(i)-lx>40){h+=T(X(i),H-6,+k+' 月',{a:'middle'});lx=X(i)}m=k}});
+  for(const[,v,c,w]of[...S].reverse())h+=`<path d="M${v.map((q,i)=>X(i).toFixed(1)+','+Y(q).toFixed(1)).join('L')}" fill="none" stroke="${css(c)}" stroke-width="${w}" stroke-linejoin="round"/>`;
+  if(!sm){const L=S.map(([k,v])=>[`${k} ${(v[n-1]/10).toFixed(0)}`,Y(v[n-1])]).sort((a,b)=>a[1]-b[1]);for(let i=1;i<L.length;i++)L[i][1]=Math.max(L[i][1],L[i-1][1]+17);for(const[k,q]of L)h+=T(W-r+8,q+4,k,{f:css('text')})}
+  s.setAttribute('viewBox',`0 0 ${W} ${H}`);s.style.height=H+'px';s.innerHTML=h+`<line class="xh" y1="${t}" y2="${H-b}" stroke="${css('mute')}" style="display:none"/><rect x="${l}" y="0" width="${W-l-r}" height="${H-b}" fill="transparent" class="xr"/>`;
+  const Rr=s.querySelector('.xr'),L=s.querySelector('.xh');Rr.onpointermove=Rr.onpointerdown=e=>{e.stopPropagation();const q=s.getBoundingClientRect(),i=Math.max(0,Math.min(n-1,Math.round((e.clientX-q.left-l)/(W-l-r)*(n-1))));L.style.display='';L.setAttribute('x1',X(i));L.setAttribute('x2',X(i));tip(`<b>${D[i].replaceAll('-','/')}</b><br>`+S.map(([k,v])=>`${k} ${(v[i]/10).toFixed(1)}`).join('<br>'),e.clientX,e.clientY)};Rr.onpointerleave=()=>{L.style.display='none';tip()}}
+function trend(x){if(!x.R)return'';const a=ex(x,2),b=ex(x,1),q=v=>`<td class="num ${ud(v)}">${P(v==null?null:v/10)}</td>`,rw=(n,L,c='')=>`<tr${c}><td>${n}</td>${L.map(q).join('')}</tr>`;
+  return `<div class="sec">${sh('',`三個月比一般股票${a>=0?'多':'少'} ${Math.abs(a).toFixed(1)} 個百分點，最近一個月${b>=0?'多':'少'} ${Math.abs(b).toFixed(1)}`,`起點 ${md(RT.d[0])} 設為 100，每家公司投入同樣金額，含股利。`)}<div class="g2 tr2"><div><div class="lg"><span><i class="l" style="--c:${css('goldm')}"></i>${x.n}</span><span><i class="l" style="--c:${css('bluem')}"></i>加權指數</span><span><i class="l" style="--c:${css('near')}"></i>全體台股平均</span></div><svg id="il" role="img" aria-label="${x.n}、加權指數與全體台股最近半年的走勢"></svg></div>
+  <div class="sc"><table><thead><tr><th>漲跌幅中位數</th><th>一週</th><th>一個月</th><th>三個月</th></tr></thead><tbody>${rw(`<b>${x.n}</b>`,x.R.r)}${x.R.s.map(([n,...L])=>rw('　'+n,L)).join('')}${rw('全體台股',RT.all)}${RT.tx?rw('加權指數',RT.tx):''}</tbody></table></div></div></div>`}
+const firm=([c,w])=>{const i=ix(c);return i==null?'':`<a href="#/stock/${esc(M.s[i])}"><b>${esc(M.n[i].replace(/\*/g,''))}<small>${c}</small></b><span class="num ${ud(M.ch[i])}">${T0(M.ch[i])}</span><em>${esc(w)}</em></a>`};
 const NOTE='公司與供應鏈的對應由 AI 整理公開資訊而成，可能有錯漏，引用前請查公司公告。分類依主要產品，一家公司可能同時出現在好幾條供應鏈。';
 /* ---------- 頁面 ---------- */
-window.EA_ind=(el,a)=>{for(const x of IND)x.S=stat(x.L.keys());const x=IM.get(a);if(x)return one(el,x);
+window.EA_ind=async(el,a)=>{const at=location.hash;await rot();if(location.hash!==at)return;for(const x of IND)x.S=stat(x.L.keys());const x=IM.get(a);if(x)return one(el,x);
   const R=[...IND].filter(x=>x.S.ch!=null).sort((p,q)=>q.S.ch-p.S.ch),A=R[0],Z=R[R.length-1],all=new Set(IND.flatMap(x=>[...x.L.keys()])).size,G=[...new Set(IND.map(x=>x.g))];
   el.innerHTML=`<div class="w"><div class="hero"><div><h1>${md(M.date.tw)} 最強的<span class="nb">供應鏈是${nm(A.n)}，</span>最弱的<span class="nb">是${nm(Z.n)}。</span></h1><p>${IND.length} 條供應鏈，${all} 家台股公司。強弱取同一條供應鏈上所有公司漲跌幅的中位數，資料為 ${when()}。</p></div>
    <div class="act"><a class="btn" href="#/parts">看 3D 拆解</a><a class="btn ol" href="#/chain">用名稱查供應鏈</a></div></div>
-  <div class="sec" style="padding-top:20px">${sh('','供應鏈強弱','點進去看上中下游各有哪些公司。',`<div class="seg" role="group" aria-label="排序">${Object.entries(SK).map(([k,g])=>`<button type="button" data-ik="${k}" aria-pressed="${key===k}">${g[0]}</button>`).join('')}</div>`)}<div class="irk" id="irk">${rank()}</div></div>
+  <div class="sec" style="padding-top:20px">${sh('','供應鏈強弱','點進去看上中下游各有哪些公司。',`<div class="seg" role="group" aria-label="排序">${Object.entries(SK).filter(([k])=>RT||k[0]!=='r'||k==='rg').map(([k,g])=>`<button type="button" data-ik="${k}" aria-pressed="${key===k}">${g[0]}</button>`).join('')}</div>`)}<div class="irk" id="irk">${rank()}</div></div>
+  ${turn()}
   <div class="sec">${sh('','看懂每一條供應鏈')}<div class="ct row">${['全部',...G].map((g,i)=>`<button type="button" class="pill" data-ig="${i?g:''}" aria-pressed="${!i}">${g}</button>`).join('')}</div><div class="ics">${IND.map(x=>`<a href="#/industry/${x.id}" data-g="${x.g}">${pic(x)}<div><h3>${x.n}</h3><p>${x.t}</p><small>${x.S.n} 家公司<span class="num ${ud(x.S.ch)}">${T0(x.S.ch)}</span></small></div></a>`).join('')}</div></div>
   <p class="mut sm" style="margin-top:34px">${NOTE}營收年增為最近一季和去年同季相比，多方比例為均線排列偏多的公司占比。</p></div>`;
   el.onclick=e=>{const g=e.target.closest('[data-ig]');if(g){$$('[data-ig]').forEach(x=>x.setAttribute('aria-pressed',x===g));$$('.ics a').forEach(a=>a.hidden=!!g.dataset.ig&&a.dataset.g!==g.dataset.ig);return}const b=e.target.closest('[data-ik]');if(!b)return;key=b.dataset.ik;$$('[data-ik]').forEach(x=>x.setAttribute('aria-pressed',x===b));$('#irk').innerHTML=rank()}};
@@ -155,14 +256,16 @@ const TC={ch:['漲跌',i=>M.ch[i],i=>`<span class="${ud(M.ch[i])}">${T0(M.ch[i])
 /* 公司多的時候先列五家，其餘收起來 */
 const firmL=L=>{const F=L.filter(c=>ix(c[0])!=null);return `<div class="fm f2">${(F.length>7?F.slice(0,5):F).map(firm).join('')}</div>${F.length>7?`<details class="mo"><summary>再看 ${F.length-5} 家</summary><div class="fm f2">${F.slice(5).map(firm).join('')}</div></details>`:''}`};
 function one(el,x){const S=x.S,TB=x.h?TF:TC,J=IND.indexOf(x),nb=[IND[(J+IND.length-1)%IND.length],IND[(J+1)%IND.length]],d=PDX[x.m];srt=['cap',-1];
-  el.innerHTML=`<div class="w"><div class="idh"><div><p><a class="bk" href="#/industry">全部供應鏈</a></p><h1>${x.n}</h1><p class="ld">${x.t}</p><p>${x.w}</p><div class="act">${d?`<a class="btn" href="#/parts/${x.m}">${x.f||/^(petro|steel|food)$/.test(x.m)?'看 3D 圖':'拆開 3D 模型'}</a>`:''}<button type="button" class="btn ol" data-go="tb">比較所有公司</button></div></div><a class="idp" href="#/parts/${x.m}" aria-label="看${x.n}的 3D 圖">${pic(x)}</a></div>
+  el.innerHTML=`<div class="w"><div class="idh"><div><p><a class="bk" href="#/industry">全部供應鏈</a></p><h1>${x.n}</h1><p class="ld">${x.t}</p><p>${x.w}</p><div class="act">${d?`<a class="btn" href="#/parts/${x.m}">${x.f||/^(petro|steel|food|bio)$/.test(x.m)?'看 3D 圖':'拆開 3D 模型'}</a>`:''}<button type="button" class="btn ol" data-go="tb">比較所有公司</button></div></div><a class="idp" href="#/parts/${x.m}" aria-label="看${x.n}的 3D 圖">${pic(x)}</a></div>
   <div class="kv">${[['公司家數',S.n+' 家',''],['漲跌中位數',T0(S.ch),when(),ud(S.ch)],['上漲與下跌',`${S.u}：${S.d}`,'上漲家數：下跌家數'],['營收年增中位數',R0(S.rg),'最近一季'],['多方比例',S.tr==null?'—':Math.round(S.tr)+'%','均線排列偏多']].map(([t,v,s,c=''])=>`<div><small>${t}</small><b class="num ${c}">${v}</b>${s?`<span>${s}</span>`:''}</div>`).join('')}</div>
+  ${trend(x)}
   ${x.f?`<div class="sec">${sh('','錢怎麼流動','左邊是出錢的人，右邊是用錢的人，中間的公司賺差距或服務費。')}<div class="flw">${x.f.map(([a,b,c,w])=>`<div><span>${a}</span><b>${b}</b><span>${c}</span><small>${w}</small></div>`).join('')}</div></div>`:''}
   <div class="sec">${sh('',x.h?'三種賺錢方式':'上中下游',x.h?'同一家金控可能橫跨好幾種，這裡依主要獲利來源分類。':'')}<div class="ufl${x.h?' flat':''}">${x.D.map(([a,t,L])=>{const q=stat(new Set(L.flatMap(s=>s[2].map(c=>c[0]))));return `<section><header><h3>${a}</h3><p>${t}</p><span class="num ${ud(q.ch)}">${T0(q.ch)}</span></header>${L.map(([n,p,C,o,r])=>`<div class="sg"><h4>${r?`<a href="#/parts/${r}">${n}</a>`:n}</h4>${p?`<p>${p}</p>`:''}${firmL(C)}${o?`<p class="nt">${o}</p>`:''}</div>`).join('')}</section>`}).join('')}</div></div>
   <div class="sec g2 k2"><div class="card"><h3>要追蹤的數字</h3><dl class="kd">${x.k.map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl></div><div>${x.o?`<div class="card"><h3>台灣比較缺的環節</h3><p>${x.o}</p></div>`:''}<div class="card" id="inw"><h3>相關新聞</h3><p>讀取中</p></div></div></div>
   <div class="sec" id="tb">${sh('','所有公司','點欄位名稱可以排序。')}<div class="sc"><table class="cht"><thead id="ith"></thead><tbody id="itb"></tbody></table></div></div>
-  <div class="sec">${sh('','相關的公司、技術與材料','列出所有提到這個名稱的台股公司。')}<div class="chs">${x.c.map(c=>`<a class="pill" href="#/chain/${encodeURIComponent(c)}">${esc(c)}</a>`).join('')}</div></div>
+  ${x.c.length?`<div class="sec">${sh('','相關的公司、技術與材料','列出所有提到這個名稱的台股公司。')}<div class="chs">${x.c.map(c=>`<a class="pill" href="#/chain/${encodeURIComponent(c)}">${esc(c)}</a>`).join('')}</div></div>`:''}
   <div class="nx">${nb.map((b,i)=>`<a class="btn${i?'':' ol'}" href="#/industry/${b.id}">${i?'下一條':'上一條'}：${b.n}</a>`).join('')}</div><p class="mut sm" style="margin-top:28px">${x.s||''}${NOTE}</p></div>`;
+  if($('#il')){draw3($('#il'),x);window.EA_re=()=>$('#il')&&draw3($('#il'),x)}
   const dr=()=>{const g=TB[srt[0]][1],R=[...x.L].map(([c,v])=>[ix(c),c,v]).filter(r=>r[0]!=null).sort((p,q)=>{const u=g(p[0]),v=g(q[0]);return u==null?1:v==null?-1:(u-v)*srt[1]});$('#ith').innerHTML=`<tr><th>公司</th><th style="text-align:left">位置</th><th>收盤</th>${Object.entries(TB).map(([k,c])=>`<th${srt[0]===k?` aria-sort="${srt[1]<0?'descending':'ascending'}"`:''}><button type="button" data-is="${k}">${c[0]}</button></th>`).join('')}</tr>`;
     $('#itb').innerHTML=R.map(([i,c,v])=>`<tr><td><a href="#/stock/${esc(M.s[i])}">${esc(M.n[i])}</a> <span class="mut sm">${c}</span></td><td style="text-align:left">${v[0]}<span class="mut sm">　${v[1]}</span></td><td class="num">${px(M.px[i])}</td>${Object.values(TB).map(q=>`<td class="num">${q[2](i)}</td>`).join('')}</tr>`).join('')};dr();
   el.onclick=e=>{let b;if(b=e.target.closest('[data-is]')){srt=[b.dataset.is,srt[0]===b.dataset.is?-srt[1]:-1];dr()}else if(b=e.target.closest('[data-go]'))document.getElementById(b.dataset.go).scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'start'})};
@@ -172,5 +275,5 @@ window.EA_where=c=>IND.filter(x=>x.L.has(c)).map(x=>[x.id,x.n,...x.L.get(c)]);
 window.EA_findI=q=>{q=q.toLowerCase();return IND.filter(x=>[x.n,...x.q,x.g].some(k=>k.toLowerCase().includes(q))).slice(0,3)};
 /* 今日頁：最強與最弱的三條供應鏈 */
 window.EA_top=()=>{for(const x of IND)x.S=stat(x.L.keys());const R=IND.filter(x=>x.S.ch!=null).sort((a,b)=>b.S.ch-a.S.ch),C=(t,L)=>`<div class="card"><h3>${t}</h3><ul class="rk">${L.map(x=>`<li><a href="#/industry/${x.id}"><b>${x.n}</b><span class="num mut">${x.S.u} 漲 ${x.S.d} 跌</span><span class="num ${ud(x.S.ch)}">${T0(x.S.ch)}</span></a></li>`).join('')}</ul></div>`;return sh('','供應鏈強弱','同一條供應鏈上所有台股公司的漲跌幅中位數。','<a class="btn ol" href="#/industry">看全部供應鏈</a>')+`<div class="g2">${C('最強三條',R.slice(0,3))}${C('最弱三條',R.slice(-3).reverse())}</div>`};
-window.EA_IND=IND;
+window.EA_IND=IND;window.EA_rot=()=>rot().then(()=>{if(!RT)return null;for(const x of IND)x.S=stat(x.L.keys());return{R:RT,L:IND.filter(x=>x.R),ex,rr}});
 })();

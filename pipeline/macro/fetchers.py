@@ -72,7 +72,13 @@ def yahoo_history(symbol: str, range_: str = "2y", interval: str = "1d") -> dict
             # 盤中最新價（日線最後一根可能尚未收盤）
             rmp = meta.get("regularMarketPrice")
             if rmp and out and abs(rmp - out[-1]) / out[-1] < 0.25:
-                out[-1] = float(rmp)
+                # 午夜後 Yahoo 常把最後一天的日線清空，這時最新價屬於下一個交易日，要補一根，不能蓋掉前一天
+                day = datetime.fromtimestamp(meta["regularMarketTime"], tz=timezone.utc).strftime("%Y-%m-%d") if meta.get("regularMarketTime") else dates[-1]
+                if day > dates[-1]:
+                    dates.append(day)
+                    out.append(float(rmp))
+                else:
+                    out[-1] = float(rmp)
             if not out:
                 raise ValueError("無收盤資料")
             return {
