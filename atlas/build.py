@@ -3,6 +3,8 @@
     python atlas/build.py --dst _site           完整組站
     python atlas/build.py --dst _site --news    只換新聞、指標與公告（每小時）
 
+供應鏈輪動在 rot.py，行事曆在 cal.py；昨晚美股對台股的統計是固定檔 lead.json，做法寫在 README。
+
 輸入（路徑可用環境變數改）：共用股價 pipeline/.state、out/（籌碼、型態、策略、甘乃準）、stock/data（基本面）、news_out/（新聞、指標、公告）。
 1. 檔數不足，或日期比網站上的還舊，就直接失敗、不發布，網站維持前一版。
 2. 公開版只放資料與回測。合理價、估值位置、分析師目標價與評等、操作建議一律不輸出，發現就停止。
@@ -15,7 +17,9 @@ import requests
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "pipeline")]
+import cal  # noqa: E402
 import chain  # noqa: E402
+import rot  # noqa: E402
 from common import NEWS, OUT, ROOT, SITE, STOCK, num  # noqa: E402
 
 BAN = {"targets", "rec", "recKey", "group", "ratings", "fairLo", "fairHi", "pos", "tgt", "upside", "buyPct", "actions", "products", "signal_action"}
@@ -118,7 +122,7 @@ def moved(url, stock=False):
 def static(dst, D):
     for f in HERE.iterdir():
         if f.is_file() and f.suffix not in (".py", ".md"): shutil.copy(f, dst / f.name)
-    shutil.copytree(HERE / "pic", dst / "pic", dirs_exist_ok=True); shutil.move(dst / "bt.json", D / "bt.json")
+    shutil.copytree(HERE / "pic", dst / "pic", dirs_exist_ok=True); [shutil.move(dst / f, D / f) for f in ("bt.json", "lead.json")]
     fp = lambda f: hashlib.sha1((dst / f).read_bytes()).hexdigest()[:8]; h = (dst / "index.html").read_text(encoding="utf-8")   # 檔名帶內容指紋，新舊版本不會混用
     for f in ("fonts.css", "app.css", "app.js"): h = h.replace(f'"{f}"', f'"{f}?v={fp(f)}"')
     v = {f.name: fp(f.name) for f in sorted(HERE.glob("*.js")) if f.name not in ("app.js", "sw.js")}
@@ -134,7 +138,9 @@ def static(dst, D):
 def main():
     a = argparse.ArgumentParser(); a.add_argument("--dst", required=True); a.add_argument("--news", action="store_true"); a = a.parse_args(); dst = Path(a.dst); D = dst / "data"
     if a.news:
-        meta = load(D / "meta.json"); news_part(D, meta); dump(D / "meta.json", meta); print("[build] 新聞更新", meta["news"]); return
+        meta = load(D / "meta.json"); news_part(D, meta); old = load(D / "cal.json") if (D / "cal.json").exists() else None
+        if old: ca, _ = cal.build(D, None, old); dump(D / "cal.json", ca); meta["parts"]["cal"] = {"date": ca["up"], "n": len(ca["e"])}   # 只換法說會，其他每天更新一次
+        dump(D / "meta.json", meta); print("[build] 新聞更新", meta["news"]); return
     import px as P
     if dst.exists(): shutil.rmtree(dst)
     D.mkdir(parents=True); warn = []; meta = {"built": stamp(), "parts": {}}
@@ -201,10 +207,21 @@ def main():
     for k in "s c n k i px ch cap pe fp pb dy roe gm om rg eg p52 tr win z con sc vr bm st r1 r2 r3 r4 gn".split(): M[k] = [r[k] for r in rows]
     M["c"] = [0 if r["c"] == r["s"] or r["s"].split(".")[0] == r["c"] else r["c"] for r in rows]; dump(D / "m.json", M)
 
+    # ---- 供應鏈輪動
+    ix2 = X["tw"].get("^TWII"); rt = rot.build(HERE / "src/ind.json", {r["c"]: X["tw"][r["s"]]["Adj Close"] for r in rows if r["k"] and r["cap"] and r["s"] in X["tw"]}, None if ix2 is None else ix2["Close"])
+    dump(D / "rot.json", rt); meta["parts"]["rot"] = {"date": rt["date"], "n": len(rt["c"])}
+
     # ---- 甘乃準
     g = load(OUT / "gann.json"); R = g["rows"]; dump(D / "gann.json", {"up": g["updated"], "d": [r["d"] for r in R], **{k: [num(r.get(k), 0) for r in R] for k in ("fi", "it", "b5", "s5", "oi")}, "ix": [num(r.get("twii")) for r in R]}); meta["parts"]["gann"] = {"date": R[-1]["d"], "n": len(R)}
 
-    news_part(D, meta); meta["warn"] = warn; static(dst, D); dump(D / "meta.json", meta); guard(meta)
+    news_part(D, meta); lim = (dt.date.today() + dt.timedelta(days=75)).isoformat(); earn = []
+    for r in rows:   # 美股財報日：Yahoo 給的是時間戳記，換成美東日期
+        v = None if r["k"] else (files[r["s"]][1].get("q") or {}).get("earnDate")
+        if v: d = (dt.datetime.fromtimestamp(v, dt.timezone.utc) - dt.timedelta(hours=5)).date().isoformat(); d <= lim and earn.append((r["s"], d))
+    try: old = requests.get(SITE + "/data/cal.json", timeout=20).json()
+    except Exception: old = None  # noqa: BLE001  第一次發布時還沒有
+    ca, w = cal.build(D, earn, old); warn += w; dump(D / "cal.json", ca); meta["parts"]["cal"] = {"date": ca["up"], "n": len(ca["e"])}
+    meta["warn"] = warn; static(dst, D); dump(D / "meta.json", meta); guard(meta)
 
     def scan(o, p):
         if isinstance(o, dict):
