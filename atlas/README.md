@@ -6,6 +6,7 @@
 - `parts.js`：首頁的拆解動畫與 3D 拆解頁。十三個產品的零件、作用與對應的台股公司都寫在這個檔案最前面的表裡。
 - `industry.js`：供應鏈導覽與輪動。二十二條供應鏈的介紹、上中下游、要追蹤的數字都在最前面的 `IND`；段落寫成 `'產品.零件'` 就直接沿用 `parts.js` 的公司。金融、塑化、鋼鐵、食品與後來加的五條（電路板、半導體設備、機器人、低軌衛星、生技），零件寫在同一個檔案的 `MORE`。
 - `pic/`：導覽卡片的縮圖，由 `tools/pics.js` 從 3D 模型產生。
+- `robot3d.js`：人形機器人與協作手臂的網格，由 `src/3d/blender/` 用 Blender 建模，減面、烘焙環境遮蔽後輸出，看到這個模型時才下載。重建：在該資料夾 `pip install bpy`、`npm i meshoptimizer`，執行 `bash build.sh`。外型為原創設計。
 - `parts3d.js`：3D 引擎與模型，由 `src/3d/` 打包而成（Three.js，MIT 授權）。改模型後在該資料夾執行 `npm i && npm run build`，再跑 `tools/anchors.js`（重算引線落點，跑完要再打包一次）與 `tools/pics.js`（重畫縮圖）。模型分三個檔：`models.js`（前四個產品）、`models2.js`（CPO 到貨櫃輪）、`models3.js`（金融、塑化、鋼鐵、食品）。
 - `tools.js`、`macro.js`、`sn.js`、`chain.js`：今日頁的指標與新聞、甘乃準、CMS 試算、總經圖表、SN 走勢圖、供應鏈。用到才載入。
 - `sw.js`：看過的內容先用快取顯示，再到背景檢查新資料；新聞先走網路。

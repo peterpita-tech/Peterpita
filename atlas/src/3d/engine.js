@@ -1,5 +1,5 @@
 /* 3D 拆解引擎：一個畫布，背景是兩個波源的網點，前景是可以拆開的模型。 */
-import {T,Part,materials} from './kit.js';
+import {T,Part,materials,AO,unpack,fromBlender} from './kit.js';
 import {MODELS} from './models.js';
 import ANCHOR from './anchors.json';
 T.ShaderChunk.tonemapping_pars_fragment=T.ShaderChunk.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }','vec3 CustomToneMapping( vec3 color ) { color*=toneMappingExposure; return clamp((color*(2.51*color+.03))/(color*(2.43*color+.59)+.14),0.,1.); }');
@@ -22,6 +22,9 @@ function studio(R){const s=new T.Scene,box=(w,h,x,y,z,c,i)=>{const m=new T.Mesh(
   s.add(new T.Mesh(new T.SphereGeometry(30,32,32),new T.MeshBasicMaterial({side:T.BackSide,map:t0})));
   box(13,8,-3,14,1,'#ffffff',3.6);box(4,16,-15,3,4,'#eef4ff',4.6);box(3,14,14,4,-7,'#ffffff',6);box(8,3.5,7,4,15,'#fff4ec',2.6);box(2.5,12,-9,3,-14,'#dfe9ff',5);box(3,9,12,1,11,'#ffffff',1.8);
   const P=new T.PMREMGenerator(R),t=P.fromScene(s,.035).texture;P.dispose();return t}
+/* 用 Blender 建的模型檔案比較大，看到時才下載 */
+const BIG={robot:{file:'robot3d.js',v:{pitch:.13,yaw:-.5,fov:20,roll:0}}},DATA={};
+const prep=async(id,load)=>{const b=BIG[id];if(!b||DATA[id])return;if(!window.EA3D_BIN?.[id])await load(b.file);DATA[id]=await unpack(EA3D_BIN[id]);delete EA3D_BIN[id]};
 export class Stage{
   constructor(canvas,o={}){this.o=o;const R=this.R=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance',preserveDrawingBuffer:!!o.keep});R.toneMapping=T.CustomToneMapping;R.toneMappingExposure=.74;R.shadowMap.enabled=true;R.shadowMap.type=T.PCFSoftShadowMap;R.autoClear=false;R.shadowMap.autoUpdate=false;
     this.sc=new T.Scene;this.sc.environment=studio(R);this.sc.environmentIntensity=.82;this.cam=new T.PerspectiveCamera(24,1,.1,200);
@@ -31,11 +34,11 @@ export class Stage{
     this.bgS.add(new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({...BG,uniforms:this.U,depthTest:false,depthWrite:false,toneMapped:false})));
     this.MT=materials();this.cache={};this.t=0;this.tt=0;this.yaw=0;this.pitch=.3;this.dy=0;this.dp=0;this.zoom=1;this.dark=0;this.sel=null;this.shift=[0,0];this.box=[1,1];this.spin=0;this.fl=0;this.ray=new T.Raycaster}
   /* 模型 */
-  show(id){if(this.id===id)return;if(this.m)this.sc.remove(this.m.root);let m=this.cache[id];if(!m){const root=new T.Group,parts=new Map,p=k=>parts.get(k)||(parts.set(k,new Part(k,root,this.MT)),parts.get(k));const v=MODELS[id](p);m={root,parts,v};for(const P of parts.values())for(const n of P.nodes)n.bake();this.fitBoxes(m);this.cache[id]=m}
+  show(id){if(this.id===id)return;if(this.m)this.sc.remove(this.m.root);let m=this.cache[id];if(!m){const root=new T.Group,parts=new Map,p=k=>parts.get(k)||(parts.set(k,new Part(k,root,this.MT)),parts.get(k));const v=BIG[id]?(fromBlender(DATA[id],p),BIG[id].v):MODELS[id](p);m={root,parts,v};for(const P of parts.values())for(const n of P.nodes)n.bake();this.fitBoxes(m);this.cache[id]=m}
     this.id=id;this.m=m;this.sc.add(m.root);this.cam.fov=m.v.fov;this.home(true);for(const P of m.parts.values())P.op=1;this.sel=null;this.pose(this.t)}
   fitBoxes(m){this.m=m;const all=[];for(const P of m.parts.values())for(const n of P.nodes)all.push(n);m.nodes=all;m.bx=[0,.25,.5,.75,1].map(t=>{this.pose(t);m.root.updateMatrixWorld(true);const b=new T.Box3,L=[];for(const n of all)for(const o of n.g.children)if(o.isMesh){if(!o.geometry.boundingBox)o.geometry.computeBoundingBox();const x=o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld);b.union(x);L.push(x)}const c=b.getCenter(new T.Vector3);return{c,L,s:b.getSize(new T.Vector3).length()/2}});
     this.pose(1);m.root.updateMatrixWorld(true);for(const P of m.parts.values()){const b=new T.Box3;P.nodes[0].g.children.forEach(o=>o.isMesh&&b.union(o.geometry.boundingBox.clone()));P.anchor=b.isEmpty()?new T.Vector3:b.getCenter(new T.Vector3)}}
-  pose(t){for(const n of this.m.nodes||[...this.m.parts.values()].flatMap(p=>p.nodes)){const[a,b]=n.win,k=sm(cl((t-a)/(b-a)));n.g.position.set(n.ex[0]*k,n.ex[1]*k,n.ex[2]*k)}}
+  pose(t){AO.value=sm(cl((t-.05)/.6));for(const n of this.m.nodes||[...this.m.parts.values()].flatMap(p=>p.nodes)){const[a,b]=n.win,k=sm(cl((t-a)/(b-a)));n.g.position.set(n.ex[0]*k,n.ex[1]*k,n.ex[2]*k)}}
   home(hard){const v=this.m.v;this.ty=v.yaw;this.tp=v.pitch;this.vy=0;this.zoomT=1;if(hard){this.yaw=v.yaw;this.pitch=v.pitch;this.zoom=1}}
   setT(t,hard){this.tt=cl(t);if(hard)this.t=this.tt}
   drag(dx,dy){const n=performance.now(),d=cl((n-(this.dt0||0))/1000,.008,.1);this.dt0=n;this.ty+=dx*.0065;this.tp=cl(this.tp+dy*.005,-.5,1.35);this.vy=cl(mix(this.vy||0,dx*.0065/d,.5),-3,3)}
@@ -67,4 +70,4 @@ export class Stage{
   palette(p){for(const k in p)this.U[k].value=this.C(p[k])}
   dispose(){this.R.dispose();this.R.forceContextLoss?.()}
 }
-window.EA3D={Stage,ids:Object.keys(MODELS)};
+window.EA3D={Stage,prep,ids:Object.keys(MODELS)};

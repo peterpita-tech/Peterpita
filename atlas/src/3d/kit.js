@@ -50,6 +50,8 @@ export function materials(){const S=(o)=>new T.MeshStandardMaterial(o),H=o=>new 
     nickel:S({color:'#b9bfc7',metalness:1,roughness:.24}),
     red:H({color:'#e23a1a',metalness:.1,roughness:.34,clearcoat:.8,clearcoatRoughness:.2}),
     wire:S({color:'#f0622a',metalness:0,roughness:.5}),
+    cer:H({color:'#dcdfe3',metalness:0,roughness:.3,clearcoat:1,clearcoatRoughness:.1}),
+    gra:S({color:'#292c31',metalness:.4,roughness:.44}),
     white:S({color:'#dfe3e8',metalness:0,roughness:.5}),
     skin:H({color:'#e4e8ec',metalness:.12,roughness:.34,clearcoat:.7,clearcoatRoughness:.15,side:T.DoubleSide}),
     near0:S({color:'#d39a3c',metalness:.25,roughness:.5}),
@@ -83,8 +85,23 @@ export class Node{constructor(part,parent,ex=[0,0,0],win=[0,1],rot){this.part=pa
   add(m,g,x=0,y=0,z=0,rx=0,ry=0,rz=0,s=1){g=clean(g.clone());E3.set(rx,ry,rz);M4.compose(V3.set(x,y,z),Q.setFromEuler(E3),Array.isArray(s)?new T.Vector3(...s):ONE.clone().multiplyScalar(s));g.applyMatrix4(M4);if(M4.determinant()<0){const p=g.attributes.position,n=g.attributes.normal,u=g.attributes.uv;for(const[a,k]of[[p,3],[n,3],[u,2]])for(let i=0;i<a.count;i+=3)for(let c=0;c<k;c++){const t=a.array[(i+1)*k+c];a.array[(i+1)*k+c]=a.array[(i+2)*k+c];a.array[(i+2)*k+c]=t}}(this.b[m]||(this.b[m]=[])).push(g);return this}
   sub(ex,win,rot){const n=new Node(this.part,this.g,ex,win,rot);this.kids.push(n);this.part.nodes.push(n);return n}
   bake(){for(const m in this.b){const g=mergeGeometries(this.b[m]);this.b[m].forEach(x=>x.dispose());const o=new T.Mesh(g,this.part.mat(m));o.castShadow=!/glass|led/.test(m);o.receiveShadow=true;o.userData.part=this.part.id;this.g.add(o)}this.b={}}}
+/* 名稱結尾是 ~ 的材質帶有預先烘焙的環境遮蔽：第一組是組合時、第二組是拆開時，跟著拆解程度混合 */
+export const AO={value:0};
+const occl=c=>{c.onBeforeCompile=s=>{s.uniforms.uAO=AO;s.vertexShader='attribute vec2 ao;varying vec2 vAO;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvAO=ao;');s.fragmentShader='uniform float uAO;varying vec2 vAO;\n'+s.fragmentShader.replace('#include <aomap_fragment>',`#include <aomap_fragment>
+  float oc=mix(vAO.x,vAO.y,uAO);oc*=oc*.35+.65;reflectedLight.indirectDiffuse*=oc;reflectedLight.indirectSpecular*=mix(oc,1.,.2);reflectedLight.directDiffuse*=mix(oc,1.,.65);
+  #ifdef USE_CLEARCOAT
+  clearcoatSpecularIndirect*=mix(oc,1.,.2);
+  #endif`)};c.customProgramCacheKey=()=>'ao'};
+/* 讀 Blender 匯出的網格（blender/bake.py 的格式），建成和程式模型一樣的零件與節點 */
+export async function unpack(b64){const u=Uint8Array.from(atob(b64),c=>c.charCodeAt(0)),b=new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()),hl=new DataView(b.buffer).getUint32(0,true),H=JSON.parse(new TextDecoder().decode(b.subarray(4,4+hl)));let o=4+hl;
+  const zz=(n,k)=>{const r=new Int32Array(n);for(let q=0;q<k;q++,o+=n)for(let i=0;i<n;i++)r[i]|=b[o+i]<<(8*q);for(let i=0;i<n;i++)r[i]=(r[i]>>>1)^-(r[i]&1);return r};
+  H.g=H.g.map(([node,mat,nv,ni,x,y,z,s])=>{const d=zz(nv*3,2),P=new Float32Array(nv*3),N=new Int8Array(nv*4),A=new Uint8Array(nv*2),lo=[x,y,z];for(let c=0;c<3;c++)for(let i=0,v=0;i<nv;i++){v+=d[c*nv+i];P[i*3+c]=lo[c]+v*s/16383}
+    for(let c=0;c<3;c++,o+=nv)for(let i=0;i<nv;i++)N[i*4+c]=b[o+i]<<24>>24;for(let c=0;c<2;c++,o+=nv)for(let i=0;i<nv;i++)A[i*2+c]=b[o+i];
+    const I=zz(ni,3);for(let i=1;i<ni;i++)I[i]+=I[i-1];const g=new T.BufferGeometry;g.setAttribute('position',new T.BufferAttribute(P,3));g.setAttribute('normal',new T.BufferAttribute(N,4,true));g.setAttribute('ao',new T.BufferAttribute(A,2,true));g.setIndex(new T.BufferAttribute(new Uint32Array(I.buffer),1));g.computeBoundingBox();
+    const q=g.boundingBox,w=Math.max(q.max.x-q.min.x,q.max.y-q.min.y)||1,U=new Float32Array(nv*2);for(let i=0;i<nv;i++){U[i*2]=(P[i*3]-q.min.x)/w;U[i*2+1]=(P[i*3+1]-q.min.y)/w}g.setAttribute('uv',new T.BufferAttribute(U,2));return{node,mat,g}});return H}
+export const fromBlender=(H,p)=>{const L=[];for(const[part,ex,win,pa]of H.n)L.push(pa<0?p(part).at(ex,win):L[pa].sub(ex,win));for(const{node,mat,g}of H.g){const n=L[node],m=new T.Mesh(g,n.part.mat(mat+'~'));m.castShadow=!/tint|led/.test(mat);m.receiveShadow=true;m.userData.part=n.part.id;n.g.add(m)}};
 export class Part{constructor(id,root,MT){this.id=id;this.MT=MT;this.mats={};this.nodes=[];this.g=new T.Group;root.add(this.g);this.root=null;this.op=1}
-  mat(m){return this.mats[m]||(this.mats[m]=Object.assign(this.MT[m].clone(),{userData:{o:this.MT[m].opacity,t:this.MT[m].transparent,w:this.MT[m].depthWrite}}))}
+  mat(m){if(this.mats[m])return this.mats[m];const s=this.MT[m.replace('~','')],c=this.mats[m]=Object.assign(s.clone(),{userData:{o:s.opacity,t:s.transparent,w:s.depthWrite}});if(m.endsWith('~'))occl(c);return c}
   at(ex,win,rot){const n=new Node(this,this.g,ex,win,rot);this.nodes.push(n);return n}}
 /* 在板子上撒元件 */
 export function chips(n,w,d,y,k,seed,no=[]){const r=rnd(seed);for(let i=0,t=0;i<k&&t<k*8;t++){const x=(r()-.5)*w,z=(r()-.5)*d;if(no.some(q=>Math.abs(x-q[0])<q[2]/2+.12&&Math.abs(z-q[1])<q[3]/2+.12))continue;const u=r();if(u<.16){const s=.14+r()*.2;n.add('ink',rb(s,.05,s*(.7+r()*.5),.01,1),x,y+.025,z)}else if(u<.24)n.add('grey',cy(.055,.13,14),x,y+.065,z);else if(u<.36)n.add('gun',rb(.17,.09,.17,.02,1),x,y+.045,z);else n.add(u<.7?'gold':'white',bx(.075,.03,.036),x,y+.015,z,0,r()<.5?0:Math.PI/2);i++}}
