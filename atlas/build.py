@@ -3,11 +3,11 @@
     python atlas/build.py --dst _site           完整組站
     python atlas/build.py --dst _site --news    只換新聞、指標與公告（每小時）
 
-供應鏈輪動在 rot.py，行事曆在 cal.py；昨晚美股對台股的統計是固定檔 lead.json，做法寫在 README。
+供應鏈輪動在 rot.py，行事曆在 cal.py，本益比河流圖在 val.py；昨晚美股對台股的統計是固定檔 lead.json，做法寫在 README。
 
 輸入（路徑可用環境變數改）：共用股價 pipeline/.state、out/（籌碼、型態、策略、甘乃準）、stock/data（基本面）、news_out/（新聞、指標、公告）。
 1. 檔數不足，或日期比網站上的還舊，就直接失敗、不發布，網站維持前一版。
-2. 公開版只放資料與回測。合理價、估值位置、分析師目標價與評等、操作建議一律不輸出，發現就停止。
+2. 公開版放資料、回測與市場法（同業倍數換算，在瀏覽器裡算）。舊系統的合理價與估值位置、分析師目標價與評等、操作建議一律不輸出，發現就停止。
 """
 import argparse, bisect, datetime as dt, hashlib, json, re, shutil, sys
 from collections import defaultdict
@@ -20,7 +20,8 @@ sys.path[:0] = [str(HERE), str(HERE.parent / "pipeline")]
 import cal  # noqa: E402
 import chain  # noqa: E402
 import rot  # noqa: E402
-from common import NEWS, OUT, ROOT, SITE, STOCK, num  # noqa: E402
+import val  # noqa: E402
+from common import NEWS, OUT, ROOT, SITE, STOCK, num, repair  # noqa: E402
 
 BAN = {"targets", "rec", "recKey", "group", "ratings", "fairLo", "fairHi", "pos", "tgt", "upside", "buyPct", "actions", "products", "signal_action"}
 MIN = {"tw": 1800, "us": 2000, "stock": 3800}
@@ -65,7 +66,7 @@ def stock_file(s, use, q, c, f, pt):
     fin = lambda L: {"e": [x.get("end") for x in L], **{k: [num(x.get(k), 2 if k == "eps" else 0) for x in L] for k in FIN}} if L else None
     news = lambda L, n: [[x.get("t") or "", x.get("url") or "", (x.get("ts") or "")[:10], x.get("pub") or ""] for x in (L or [])[:n] if x.get("t")]
     e = {k: [[x.get("period"), *(num(x.get(z), 2 if k == "eps" else 0) for z in ("avg", "low", "high")), num(x.get("n"), 0), num(x.get("growth"), 4)] for x in est.get(k) or []] for k in ("rev", "eps")}
-    return {"sym": s["symbol"], "code": s["code"], "name": s["name"], "en": s.get("nameEn"), "mk": s["mkt"], "ccy": s["ccy"], "fcy": s.get("finCcy"), "up": s.get("updated"),
+    return {"sym": s["symbol"], "code": s["code"], "name": s["name"], "en": s.get("nameEn"), "mk": s["mkt"], "ccy": s["ccy"], "fcy": s["ccy"] if s.get("fxs") else s.get("finCcy"), "up": s.get("updated"),
             "px": use, "ind": pf.get("industry"), "sec": pf.get("sector"), "emp": pf.get("employees"), "web": pf.get("website") if str(pf.get("website") or "").startswith("http") else None,
             "q": {k: num(q.get(k), 4) for k in Q}, "bs": {k: (num(v, 0) if k != "asOf" else v) for k, v in (s.get("bs") or {}).items()},
             "a": fin(s.get("annual") or []), "qt": fin(s.get("quarterly") or []), "est": e,
@@ -168,17 +169,25 @@ def main():
     dump(D / "strat.json", strat)
 
     # ---- 個股
-    ix = load(STOCK / "index.json"); rows, files, bad, fx = [], {}, [], []
+    ix = load(STOCK / "index.json"); rows, files, bad, fx = [], {}, [], []; PE, PB, ends = val.panel(OUT); VR, EVX = [], {}
     for t in ix["tickers"]:
         s = t["symbol"]; mk = "tw" if t["mkt"] == "台股" else "us"; c = CP[mk].get(s); f = X[mk].get(s); p = STOCK / t["file"]
         if c is None or f is None or not p.exists(): bad.append(s); continue
-        j = load(p); use = [num(c["raw"], 4), c["chg" if mk == "tw" else "rch"], c["d"]]; q = reprice(j.get("quote") or {}, c["raw"]); files[s] = (t["file"], stock_file(j, use, q, c, f, PT.get(j["code"]) if mk == "tw" else None))
+        j = repair(load(p)); use = [num(c["raw"], 4), c["chg" if mk == "tw" else "rch"], c["d"]]; q = reprice(j.get("quote") or {}, c["raw"]); EVX[s] = q.get("evEbitda"); files[s] = (t["file"], stock_file(j, use, q, c, f, PT.get(j["code"]) if mk == "tw" else None))
         if mk == "tw" and j.get("usd"): fx.append(j["usd"])
+        v = val.stock(j, mk, f, PE.get(j["code"]), PB.get(j["code"]), ends); a = use[0]; ps = q.get("ps"); ev = q.get("evEbitda")
+        if not v and val.FWD != "tradingview": files[s][1]["fy"] = None
+        if v:   # 台股的本益比、股價淨值比改用證交所與櫃買公布的，預估本益比兩個市場都用未來十二個月
+            files[s][1]["v"] = v; files[s][1]["fy"] = [[y, x, None] if a_ else [y, None, x] for y, x, a_ in v["y"]] or None; g = lambda k: (v[k] or [None])[-1]; d = lambda x: a / x if x and x > 0 else None
+            if mk == "tw": q["pe"], q["pb"] = d(g("e")), d(g("b")) or q.get("pb")
+            if v["n"] is not None: q["fpe"] = d(v["n"])
+            files[s][1]["q"].update({k: num(q.get(k), 4) for k in ("pe", "pb", "fpe")})
         g = lambda k, d=0: num(None if q.get(k) is None else q[k] * 1000, d); hi, lo, k = c["hi"], c["lo"], q["mcap"] * (j.get("usd") or 1) / 1e6 if q.get("mcap") else 0
         rows.append({"s": s, "c": j["code"], "n": j["name"], "en": j.get("nameEn"), "k": 0 if mk == "us" else 1 if s.endswith(".TW") else 2, "i": files[s][1]["ind"] or "", "px": use[0], "ch": num(use[1] * 100, 0) if use[1] is not None else None, "cap": num(k, 0),
                      "pe": num(q.get("pe"), 1), "fp": num(q.get("fpe"), 1), "pb": num(q.get("pb"), 1), "dy": num(q.get("div"), 2), "roe": g("roe"), "gm": g("gm"), "om": g("opm"), "rg": g("revg"), "eg": g("epsg"),
                      "p52": num((use[0] - lo) / (hi - lo) * 100, 0) if hi and lo and hi > lo else None, "tr": (1 if c["tr"] else -1) * c["trD"] if c["tr"] is not None else None, "win": num(c["win"], 0), "z": num(c["z"]), "con": num(c["conc"]), "sc": num(c.get("score"), 0),
                      "vr": num(c["volR"]), "bm": num(c["biasMA"], 1), "st": member[mk].get(j["code"], 0), "f": t["file"] if t["file"] != s + ".json" else 0})
+        w = rows[-1]; VR.append({**{k: w[k] for k in ("s", "c", "k", "i", "cap", "pe", "fp", "pb")}, "ev": ev, "ps": ps, "fn": a / v["n"] if v and v["n"] else None})
     if len(rows) < MIN["stock"]: raise SystemExit(f"::error::個股只有 {len(rows)} 檔（缺 {len(bad)}），不發布")
     meta["parts"]["stock"] = {"date": ix["updated"][:10], "time": ix["updated"], "n": len(rows)}
 
@@ -193,7 +202,10 @@ def main():
 
     # ---- 供應鏈
     add, ch = chain.build(HERE / "src/chain.json", rows); dump(D / "chain.json", ch); meta["parts"]["chain"] = {"date": ch["asof"], "n": sum("sc" in v for v in add.values())}
-    for s, (fn, d) in files.items(): d.update(add.get(s, {})); dump(D / "s" / fn, d)
+    for s, (fn, d) in files.items():
+        d.update(add.get(s, {}))
+        for p in d.get("peer") or []: p[6] = num(EVX[p[0]], 1) if p[0] in EVX else p[6]
+        dump(D / "s" / fn, d)
 
     # ---- 全市場表
     rows.sort(key=lambda r: -(r["cap"] or 0)); inds = sorted({r["i"] for r in rows}); I = {k: i for i, k in enumerate(inds)}; G = defaultdict(list)
@@ -214,7 +226,16 @@ def main():
     # ---- 甘乃準
     g = load(OUT / "gann.json"); R = g["rows"]; dump(D / "gann.json", {"up": g["updated"], "d": [r["d"] for r in R], **{k: [num(r.get(k), 0) for r in R] for k in ("fi", "it", "b5", "s5", "oi")}, "ix": [num(r.get("twii")) for r in R]}); meta["parts"]["gann"] = {"date": R[-1]["d"], "n": len(R)}
 
-    news_part(D, meta); lim = (dt.date.today() + dt.timedelta(days=75)).isoformat(); earn = []
+    news_part(D, meta)
+
+    # ---- 大盤與族群本益比
+    try: old = requests.get(SITE + "/data/pe.json", timeout=20).json()
+    except Exception: old = None  # noqa: BLE001  第一次發布時還沒有
+    try: n = load(D / "ns.json"); spx = [meta["parts"]["us"]["date"], round(next(o["last"] for o in n["overview"] if o["symbol"] == "^GSPC"), 1)]; fwd = next(([x["value"], x["asof"]] for x in n["indicators"] if x["key"] == "spx_pe" and x["value"]), None)
+    except Exception: spx = fwd = None  # noqa: BLE001  沒有指數時用月平均
+    z, w = val.build(VR, load(HERE / "src/ind.json"), PE, X["tw"]["^TWII"]["Close"].dropna(), spx, fwd, old); warn += w; dump(D / "pe.json", z); meta["parts"]["val"] = {"date": z["up"], "n": sum("v" in d for _, d in files.values())}
+
+    lim = (dt.date.today() + dt.timedelta(days=75)).isoformat(); earn = []
     for r in rows:   # 美股財報日：Yahoo 給的是時間戳記，換成美東日期
         v = None if r["k"] else (files[r["s"]][1].get("q") or {}).get("earnDate")
         if v: d = (dt.datetime.fromtimestamp(v, dt.timezone.utc) - dt.timedelta(hours=5)).date().isoformat(); d <= lim and earn.append((r["s"], d))
