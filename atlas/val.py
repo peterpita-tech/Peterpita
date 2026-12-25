@@ -185,11 +185,22 @@ def forward(rows, ok):
 def build(rows, ind, PE, ix, spx, fwd, old):
     """data/pe.json。rows 的 fn 是「市值 ÷ 未來十二個月預估獲利」（虧損為負）；ix 加權指數收盤價；spx S&P 500 [日期, 點位]；fwd S&P 500 預估本益比 [倍數, 日期]（FactSet 每週公布，沿用新聞流程的指標）；old 上一版"""
     warn = []; B = json.loads((PIPE / "pe_mkt.json").read_text(encoding="utf-8")); tw = {x[0]: x for x in B["tw"]}; K = B["ind"]
-    if old:   # 固定檔之後的月份沿用網站上的版本
-        for x in old["tw"]["r"]: tw.setdefault(x[0], x)
+    if old:   # 固定檔之後的月份、以及後來補到的公布值，沿用網站上的版本
+        for x in old["tw"]["r"]:
+            if x[0] not in tw or len(tw[x[0]]) > 5 and len(x) == 5: tw[x[0]] = x
         for k, L in old["k"].items():
-            for x in L: x[0] > B["to"] and K.setdefault(k, []).append(x)
+            have = {x[0] for x in K.setdefault(k, [])}; K[k] += [x for x in L if x[0] not in have]
     t = ix.index[-1]; m = (t.to_period("M") - 1); ym = f"{m}"
+    for k in [k for k in sorted(tw, reverse=True) if len(tw[k]) > 5 and int(k[5:]) in (3, 5, 8, 11)][:2]:   # 還在推算的季報月份，每次組站補抓兩份月報，抓不到就等下次
+        try: z = report(k.replace("-", ""))
+        except Exception as e: z = None; print(f"[val] 月報 {k}：{str(e)[:80]}", flush=True)  # noqa: BLE001
+        if not z: break
+        tw[k] = [k, tw[k][1], *z["大盤"]]; time.sleep(5)
+        for n, v in z.items(): n != "大盤" and K.setdefault(n, []).append([k, v[0], v[2]])
+    e = None
+    for k in sorted(tw):   # 拿到公布值之後，同一季的其他月份改用公布的每股盈餘
+        x = tw[k]; e = x[1] / x[2] if len(x) == 5 and x[2] else None if int(k[5:]) in (3, 5, 8, 11) else e
+        if len(x) > 5 and e: tw[k] = [k, x[1], round(x[1] / e, 2), None, None]
     if ym not in tw and t.day >= 6:   # 上個月的月報，每月初公布
         try: z = report(ym.replace("-", ""))
         except Exception as e: z = None; print(f"[val] 月報 {ym}：{str(e)[:80]}", flush=True)  # noqa: BLE001
@@ -200,5 +211,6 @@ def build(rows, ind, PE, ix, spx, fwd, old):
     R = [tw[k] for k in sorted(tw)]; T = {"r": R, "now": [f"{t:%Y-%m-%d}", round(float(ix.iloc[-1]), 1)], "f": forward(rows, lambda r: r["k"] == 1)}
     try: U = shiller()
     except Exception as e: U = (old or {}).get("us", {}).get("r") or B["us"]; print(f"[val] S&P 500 每股盈餘：{str(e)[:80]}", flush=True)  # noqa: BLE001
+    for L in K.values(): L.sort(key=lambda x: x[0])
     S, C = groups(rows, ind, PE[PE.index >= B.get("from", 0)])   # 上市股票的公布檔從哪個月開始齊全，供應鏈中位數就從那個月算
     return {"up": f"{t:%Y-%m-%d}", "tw": T, "us": {"r": U, "now": spx or [U[-1][0] + "-28", U[-1][1]], "f": fwd}, "k": K, "s": S, "c": C, "all": dist([r["pe"] for r in rows if r["k"]]), "m0": f"{Y0}-01"}, warn
