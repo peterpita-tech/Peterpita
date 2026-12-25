@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "description": "產品拆解的 3D 引擎與模型。改完後在這個資料夾執行 npm i && npm run build，會更新 atlas/parts3d.js。",
+  "scripts": { "build": "esbuild engine.js --bundle --minify --format=iife --target=es2020 --outfile=../../parts3d.js" },
+  "dependencies": { "three": "0.170.0" },
+  "devDependencies": { "esbuild": "0.28.2" }
+}

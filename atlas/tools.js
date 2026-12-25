@@ -1,7 +1,7 @@
 /* 工具與今日頁的延伸區塊：總經指標、新聞、重大訊息、甘乃準、CMS 配息試算。需要時才載入。 */
 (()=>{
 const NS=()=>get('data/ns.json'),hm=t=>{const d=new Date(t);return isNaN(d)?'':`${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`};
-const LV=['none','goldm','red'],clean=t=>String(t||'').replace(/（[^）]*(布局|停利|加碼|減碼|配置)[^）]*）/g,'');
+const LV=['none','near','red'],clean=t=>String(t||'').replace(/（[^）]*(布局|停利|加碼|減碼|配置)[^）]*）/g,'');
 const spark=(L,w=92,h=28)=>{const v=L.filter(x=>x!=null);if(v.length<3)return'';const a=Math.min(...v),b=Math.max(...v),up=v.at(-1)>=v[0];return `<svg viewBox="0 0 ${w} ${h}" style="width:${w}px;height:${h}px" aria-hidden="true"><path d="M${v.map((x,i)=>`${(i/(v.length-1)*w).toFixed(1)},${(h-2-(x-a)/((b-a)||1)*(h-4)).toFixed(1)}`).join('L')}" fill="none" stroke="${css(up?'up':'dn')}" stroke-width="1.6"/></svg>`};
 const CAT=['總經','科技','公司','政策','地緣','能源'];let cat='';
 const nItem=n=>`<li><a href="${url(n.link)}" target="_blank" rel="noopener">${esc(n.title)}</a><small>${hm(n.time)}　${esc(n.source)}${(n.cats||[]).length?'　'+esc(n.cats.join('、')):''}</small></li>`;
@@ -51,7 +51,7 @@ function multi(s,d,S,H,zero){if(!s)return;const W=s.clientWidth||600,l=6,r=64,t=
 const ND=63,BR=[4,4.1,4.2,4.3,4.4,4.5];let cs0=Object.assign({r:4.64,b:4.5,m:-30,c:6,a:1e5,k:'d',y:6,d:5},LS.g('ea:cms',{}));
 window.EA_cms=el=>{const R=(k,t,a,b,s)=>`<label>${t}<output id="o-${k}"></output><input type="range" data-cm="${k}" min="${a}" max="${b}" step="${s}" value="${cs0[k]}"></label>`;
   el.innerHTML=`<div class="w"><div class="hero" style="padding-bottom:8px"><div><p><a href="#/tools">工具</a></p><h1>利率高於 Barrier，當天就沒有利息</h1><p>商品連結美元 10 年期 SOFR 交換利率（CMS），利率低於 Barrier 的日子才計息。拉動條件，圖上會標出哪幾天計息。</p></div></div>
-  <div class="tl"><div class="tf">${R('r','期初利率',3.5,5.5,.01)}<p class="lb">Barrier</p><div class="seg">${BR.map(b=>`<button type="button" data-cb="${b}">${b.toFixed(1)}</button>`).join('')}</div>${R('m','這一季利率變動',-100,100,5)}${R('c','約定年息',2,10,.1)}${R('a','本金',1e4,1e6,1e4)}<p class="lb">計息方式</p><div class="seg">${[['d','每日計息'],['o','期末觀察日']].map(([k,t])=>`<button type="button" data-ck="${k}">${t}</button>`).join('')}</div></div>
+  <div class="tl"><div class="tf">${R('r','期初利率',3.5,5.5,.01)}<p class="lb0">Barrier</p><div class="seg">${BR.map(b=>`<button type="button" data-cb="${b}">${b.toFixed(1)}</button>`).join('')}</div>${R('m','這一季利率變動',-100,100,5)}${R('c','約定年息',2,10,.1)}${R('a','本金',1e4,1e6,1e4)}<p class="lb0">計息方式</p><div class="seg">${[['d','每日計息'],['o','期末觀察日']].map(([k,t])=>`<button type="button" data-ck="${k}">${t}</button>`).join('')}</div></div>
   <div><div class="card"><svg id="cx" role="img" aria-label="本期每日利率與 Barrier"></svg></div><div class="kv" id="ck"></div></div></div>
   <div class="sec">${sh('01','利率要降多少，配息才會恢復')}<div class="br" id="cl"></div></div>
   <div class="sec">${sh('02','持有到期與提前贖回的差距','保本來自到期返還本金。提前贖回時，這筆本金要用當時的利率折回今天。')}<div class="tl"><div class="tf">${R('y','剩餘年期',1,15,1)}${R('d','折現利率',3,7,.1)}</div><div class="kv" id="cp"></div></div></div>
