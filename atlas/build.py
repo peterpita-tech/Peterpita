@@ -3,13 +3,13 @@
     python atlas/build.py --dst _site           完整組站
     python atlas/build.py --dst _site --news    只換新聞、指標與公告（每小時）
 
-供應鏈輪動在 rot.py，行事曆在 cal.py，本益比河流圖在 val.py；昨晚美股對台股的統計是固定檔 lead.json，做法寫在 README。
+供應鏈輪動在 rot.py，行事曆在 cal.py，本益比河流圖在 val.py，強勢股儀表板在 win.py，大盤策略在 mkt.py；昨晚美股對台股的統計是固定檔 lead.json，做法寫在 README。
 
 輸入（路徑可用環境變數改）：共用股價 pipeline/.state、out/（籌碼、型態、策略、甘乃準）、stock/data（基本面）、news_out/（新聞、指標、公告）。
 1. 檔數不足，或日期比網站上的還舊，就直接失敗、不發布，網站維持前一版。
 2. 公開版放資料、回測與市場法（同業倍數換算，在瀏覽器裡算）。舊系統的合理價與估值位置、分析師目標價與評等、操作建議一律不輸出，發現就停止。
 """
-import argparse, bisect, datetime as dt, hashlib, json, re, shutil, sys
+import argparse, bisect, datetime as dt, hashlib, json, re, shutil, sys, traceback
 from collections import defaultdict
 from pathlib import Path
 
@@ -19,8 +19,10 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "pipeline")]
 import cal  # noqa: E402
 import chain  # noqa: E402
+import mkt  # noqa: E402
 import rot  # noqa: E402
 import val  # noqa: E402
+import win  # noqa: E402
 from common import NEWS, OUT, ROOT, SITE, STOCK, num, repair  # noqa: E402
 
 BAN = {"targets", "rec", "recKey", "group", "ratings", "fairLo", "fairHi", "pos", "tgt", "upside", "buyPct", "actions", "products", "signal_action"}
@@ -123,7 +125,7 @@ def moved(url, stock=False):
 def static(dst, D):
     for f in HERE.iterdir():
         if f.is_file() and f.suffix not in (".py", ".md"): shutil.copy(f, dst / f.name)
-    shutil.copytree(HERE / "pic", dst / "pic", dirs_exist_ok=True); [shutil.move(dst / f, D / f) for f in ("bt.json", "lead.json")]
+    shutil.copytree(HERE / "pic", dst / "pic", dirs_exist_ok=True); [shutil.move(dst / f, D / f) for f in ("bt.json", "lead.json")]; shutil.copytree(HERE / "note", D / "note", dirs_exist_ok=True)
     fp = lambda f: hashlib.sha1((dst / f).read_bytes()).hexdigest()[:8]; h = (dst / "index.html").read_text(encoding="utf-8")   # 檔名帶內容指紋，新舊版本不會混用
     for f in ("fonts.css", "app.css", "app.js"): h = h.replace(f'"{f}"', f'"{f}?v={fp(f)}"')
     v = {f.name: fp(f.name) for f in sorted(HERE.glob("*.js")) if f.name not in ("app.js", "sw.js")}
@@ -200,6 +202,13 @@ def main():
             files[s] = (fn, {"sym": s, "code": code, "name": NM[s], "mk": "台股" if tw else "美股", "ccy": P.ccy(s), "px": [num(c["raw"], 4), c["chg" if tw else "rch"], c["d"]], "ind": "ETF" if etf else None, "o": ohlcv(X[mk][s])})
             r = dict.fromkeys(rows[0]); r.update({"s": s, "c": code, "n": NM[s], "k": (1 if s.endswith(".TW") else 2) if tw else 0, "i": "ETF" if etf else "其他", "px": num(c["raw"], 4), "ch": num((c["chg" if tw else "rch"] or 0) * 100, 0), "p52": num((c["raw"] - c["lo"]) / (c["hi"] - c["lo"]) * 100, 0) if c["hi"] > c["lo"] else None, "st": 0, "f": fn if fn != s + ".json" else 0}); rows.append(r)
 
+    # ---- 高息低波成長：名單用全市場表算，放在台股策略的最後一個，選股頁的策略篩選才對得上
+    try:
+        s = win.divlow(rows, X["tw"], OUT); k = len(strat["tw"]); strat["tw"].append(s); on = {c for c, _ in s["pk"]}; dump(D / "strat.json", strat); meta["parts"]["strat_tw"]["n"] = k + 1
+        for r in rows:
+            if r["k"] and r["c"] in on: r["st"] |= 1 << k
+    except Exception as e: warn.append(f"高息低波成長的名單沒有更新（{type(e).__name__}）"); traceback.print_exc()  # noqa: BLE001
+
     # ---- 供應鏈
     add, ch = chain.build(HERE / "src/chain.json", rows); dump(D / "chain.json", ch); meta["parts"]["chain"] = {"date": ch["asof"], "n": sum("sc" in v for v in add.values())}
     for s, (fn, d) in files.items():
@@ -235,6 +244,18 @@ def main():
     except Exception: spx = fwd = None  # noqa: BLE001  沒有指數時用月平均
     z, w = val.build(VR, load(HERE / "src/ind.json"), PE, X["tw"]["^TWII"]["Close"].dropna(), spx, fwd, old); warn += w; dump(D / "pe.json", z); meta["parts"]["val"] = {"date": z["up"], "n": sum("v" in d for _, d in files.values())}
 
+    # ---- 強勢股儀表板與大盤策略：算不出來就沿用網站上一版，不影響其他頁面
+    try: p, w, n = win.build(D, rows, files, X, PE, OUT, dump, SITE, M["fx"]); meta["parts"].update(p); warn += w
+    except Exception as e:  # noqa: BLE001
+        traceback.print_exc(); warn.append(f"強勢股儀表板沿用上一版（{type(e).__name__}）"); [shutil.rmtree(D / k, ignore_errors=True) for k in ("wd", "wg")]; meta["parts"].update(win.keep_old(D, SITE))
+    try: old = requests.get(SITE + "/data/mkt.json", timeout=20).json()
+    except Exception: old = None  # noqa: BLE001  第一次發布時還沒有
+    try: z, w = mkt.build(P, D / "fred", old); dump(D / "mkt.json", z); warn += w; meta["parts"]["mkt"] = {"date": min(z["d"].values()), "n": len(z["ev"])}
+    except Exception as e:  # noqa: BLE001
+        traceback.print_exc(); warn.append(f"大盤策略沿用上一版（{type(e).__name__}）")
+        if not old: raise
+        dump(D / "mkt.json", old)
+
     lim = (dt.date.today() + dt.timedelta(days=75)).isoformat(); earn = []
     for r in rows:   # 美股財報日：Yahoo 給的是時間戳記，換成美東日期
         v = None if r["k"] else (files[r["s"]][1].get("q") or {}).get("earnDate")
@@ -250,7 +271,7 @@ def main():
                 if k in BAN: raise SystemExit(f"::error::公開版出現不該有的欄位 {p}/{k}")
                 scan(v, f"{p}/{k}")
         elif isinstance(o, list) and o and isinstance(o[0], dict): [scan(x, p) for x in o]
-    for f in [D / "m.json", *([D / "ns.json"] if (D / "ns.json").exists() else []), *sorted((D / "s").iterdir())[::20]]: scan(load(f), f.name)
+    for f in [D / "m.json", D / "win.json", D / "mkt.json", *([D / "ns.json"] if (D / "ns.json").exists() else []), *sorted((D / "s").iterdir())[::20]]: scan(load(f), f.name)
     print(json.dumps(meta, ensure_ascii=False)); print(f"[build] {len(rows)} 檔（只有價格 {ex}），缺 {len(bad)}：{bad[:12]}")
 
 
