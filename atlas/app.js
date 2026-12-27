@@ -235,7 +235,7 @@ qi.addEventListener('input',()=>M&&sug());qi.addEventListener('focus',()=>M&&sug
 qi.addEventListener('keydown',e=>{if(e.isComposing)return;if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();const nA=$$('#sug a').length;if(!nA)return;sel=(sel+(e.key==='ArrowDown'?1:nA-1)+(sel<0&&e.key==='ArrowUp'?1:0))%nA;$$('#sug a').forEach((a,k)=>{a.setAttribute('aria-selected',k===sel);if(k===sel)a.scrollIntoView({block:'nearest'})})}else if(e.key==='Enter'){const A=$$('#sug a')[Math.max(0,sel)];if(A){location.hash=A.getAttribute('href');qi.value='';qi.blur();closeS()}}else if(e.key==='Escape'){qi.blur();closeS()}});
 
 /* ---------- 路由與事件 ---------- */
-const Z={'':['home',vHome],today:['today',vToday],parts:['parts',vParts],books:['library',vBooks],stock:['stock',(e,a)=>a?vStock(e,a):vStockHome(e)],screen:['screen',vScreen],strategy:['strategy',vStrat],backtest:['strategy',vBack],macro:['macro',vMacro],tools:['tools',vTools],library:['library',vLib],more:['more',vMore],status:['more',vStatus],news:['today',vNews],chain:['parts',vChain],industry:['parts',vInd]};
+const Z={'':['today',vToday],today:['today',vToday],film:['parts',vHome],parts:['parts',vParts],books:['library',vBooks],stock:['stock',(e,a)=>a?vStock(e,a):vStockHome(e)],screen:['screen',vScreen],strategy:['strategy',vStrat],backtest:['strategy',vBack],macro:['macro',vMacro],tools:['tools',vTools],library:['library',vLib],more:['more',vMore],status:['more',vStatus],news:['today',vNews],chain:['parts',vChain],industry:['parts',vInd]};
 async function vHome(el){await load('parts.js');return EA_home(el)}
 const loadI=()=>load('parts.js').then(()=>load('industry.js'));
 async function vParts(el,a){await loadI();return EA_parts(el,a)}
