@@ -22,6 +22,7 @@ import chain  # noqa: E402
 import mkt  # noqa: E402
 import rot  # noqa: E402
 import val  # noqa: E402
+import ig  # noqa: E402
 import win  # noqa: E402
 from common import NEWS, OUT, ROOT, SITE, STOCK, num, repair  # noqa: E402
 
@@ -255,6 +256,15 @@ def main():
         traceback.print_exc(); warn.append(f"大盤策略沿用上一版（{type(e).__name__}）")
         if not old: raise
         dump(D / "mkt.json", old)
+
+    # ---- 隱含成長率：每檔把 g 代回去還原不了股價的不列；算不出來就沿用網站上一版
+    try:
+        z, n = ig.build({k: d for k, (_, d) in files.items()}, dt.date.today())
+        if n["g"] < 600: raise ValueError(f"只有 {n['g']} 檔")
+        if n["bad"]: warn.append(f"隱含成長率有 {n['bad']} 檔驗算不符，沒有列出")
+    except Exception as e:  # noqa: BLE001
+        traceback.print_exc(); warn.append(f"隱含成長率沿用上一版（{type(e).__name__}）"); z = requests.get(SITE + "/data/ig.json", timeout=20).json(); n = {"g": len(z["r"])}
+    dump(D / "ig.json", z); meta["parts"]["ig"] = {"date": z["d"], "n": n["g"]}
 
     lim = (dt.date.today() + dt.timedelta(days=75)).isoformat(); earn = []
     for r in rows:   # 美股財報日：Yahoo 給的是時間戳記，換成美東日期
