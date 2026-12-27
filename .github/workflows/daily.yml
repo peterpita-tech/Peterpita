@@ -9,7 +9,7 @@ on:
       market:
         description: "auto 會自己判斷；build 只重新組站"
         type: choice
-        options: [auto, tw, us, all, gann, build]
+        options: [auto, tw, us, all, gann, inst, build]
         default: auto
       add:
         description: "新增個股資料以外的標的，例：7203.T 豐田"
@@ -46,12 +46,12 @@ jobs:
         run: |
           case "${{ github.event_name }}" in
             push) # 只改網頁或筆記時直接組站，兩三分鐘就能上線
-              if git diff --name-only HEAD^ HEAD | grep -qE '^pipeline/(px|chips|patterns|candles|strat|vcp|backtest|free_data|sec_data|gann|common)|^\.github/'; then M=all; else M=build; fi ;;
+              if git diff --name-only HEAD^ HEAD | grep -qE '^pipeline/(px|chips|patterns|candles|strat|vcp|backtest|free_data|sec_data|gann|common|inst)|^\.github/'; then M=all; else M=build; fi ;;
             schedule) M=auto ;;
           esac
           [ -n "$ADD" ] && M=build
           case "$M" in
-            tw|us|gann) echo "markets=[\"$M\"]" >> "$GITHUB_OUTPUT" ;;
+            tw|us|gann|inst) echo "markets=[\"$M\"]" >> "$GITHUB_OUTPUT" ;;
             all) echo 'markets=["tw","us"]' >> "$GITHUB_OUTPUT" ;;
             build) echo 'markets=[]' >> "$GITHUB_OUTPUT" ;;
             *) python pipeline/due.py ;;
@@ -119,7 +119,7 @@ jobs:
       - if: matrix.mk == 'us'
         uses: actions/cache/restore@v4
         with: { path: stock/data, key: "stock-out-${{ github.run_id }}", restore-keys: stock-out- }
-      - if: matrix.mk == 'tw'
+      - if: matrix.mk == 'tw' || matrix.mk == 'inst'
         uses: actions/cache/restore@v4
         with: { path: strategies/.cache, key: "strat-cache-${{ github.run_id }}", restore-keys: strat-cache- }
       - if: matrix.mk == 'us'
@@ -127,16 +127,16 @@ jobs:
         with: { path: strategies-us/.cache, key: "sec-cache-${{ github.run_id }}", restore-keys: sec-cache- }
 
       - name: 股價
-        if: matrix.mk != 'gann'
+        if: matrix.mk == 'tw' || matrix.mk == 'us'
         run: |
           mkdir -p "$OUT_DIR" pipeline/.state; [ -f "$OUT_DIR/tw_names.json" ] && cp "$OUT_DIR/tw_names.json" pipeline/.state/
           python pipeline/px.py $MK
           [ $MK = tw ] && cp pipeline/.state/tw_names.json "$OUT_DIR/" || true
-      - if: matrix.mk != 'gann'
+      - if: matrix.mk == 'tw' || matrix.mk == 'us'
         uses: actions/cache/save@v4
         with: { path: "pipeline/.state/px_${{ env.MK }}.parquet", key: "px-${{ env.MK }}-${{ github.run_id }}-${{ github.run_attempt }}" }
       - name: 籌碼與趨勢
-        if: matrix.mk != 'gann'
+        if: matrix.mk == 'tw' || matrix.mk == 'us'
         run: python pipeline/chips.py $MK
       - name: 本益比
         if: matrix.mk == 'tw'
@@ -147,10 +147,16 @@ jobs:
         continue-on-error: true
         run: python pipeline/patterns.py
       - name: 策略
-        if: matrix.mk != 'gann'
+        if: matrix.mk == 'tw' || matrix.mk == 'us'
         continue-on-error: true
         timeout-minutes: 40
         run: python pipeline/strat_$MK.py
+      # 法人約 16 點、融資券約 21 點公布；還沒公布時留到下一輪（due.py 會再觸發 inst）
+      - name: 法人、融資券與月營收
+        if: matrix.mk == 'tw' || matrix.mk == 'inst'
+        continue-on-error: true
+        timeout-minutes: 20
+        run: python pipeline/inst.py
       - name: 甘乃準
         if: env.MK == 'tw'
         continue-on-error: true

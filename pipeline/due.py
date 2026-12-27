@@ -1,6 +1,6 @@
 """判斷哪個市場還沒更新：拿網站上的資料日期，和「應該已經收盤的最近一天」比。
 
-    python pipeline/due.py            印出 ["tw"]、["us"]、["gann"]… 或 []
+    python pipeline/due.py            印出 ["tw"]、["us"]、["gann"]、["inst"]… 或 []
 由「每小時」流程準時檢查；假日沒有新資料時，一天最多多跑幾次就停。
 """
 import datetime as dt, json, os, sys
@@ -27,8 +27,9 @@ def due():
     for mk in READY:
         want, inwin = last_session(mk); have = (p.get(mk) or {}).get("date", ""); gap = (dt.date.fromisoformat(want) - dt.date.fromisoformat(have)).days if have else 99
         if have < want and (inwin or gap > 3 or hr in (9, 21)): out.append(mk)   # 收盤後的時段每次都試；其餘時間只在 9 點與 21 點補
-    g = (p.get("gann") or {}).get("date", "")
-    if "tw" not in out and g < (p.get("tw") or {}).get("date", "") and 15 <= hr <= 23: out.append("gann")
+    d = lambda k: (p.get(k) or {}).get("date", ""); tw = d("tw")   # inst 會順便更新甘乃準，兩個不用同時跑
+    if "tw" not in out and ((d("inst") < tw and hr in (16, 17, 18, 9)) or (d("mgn") < tw and hr in (21, 22, 9))): out.append("inst")
+    elif "tw" not in out and d("gann") < tw and 15 <= hr <= 23: out.append("gann")
     return out
 
 
