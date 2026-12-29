@@ -1,5 +1,6 @@
 """把私人書籍筆記庫（index.html、notes.json、reader.js）轉成網站上的 books/。
-重跑：python atlas/tools/books.py <私人版資料夾>
+重跑：python atlas/tools/books.py <私人版資料夾> [圖解頁資料夾]
+圖解頁（FAST 圖解筆記）一本一個檔，檔名是筆記編號去掉 b-；會轉成 books/<檔名>.html。
 拿掉雲端硬碟連結；網頁上的編輯與閱讀狀態只存在讀者自己的瀏覽器。
 """
 import json, re, shutil, sys
@@ -7,6 +8,21 @@ from pathlib import Path
 R = Path(__file__).resolve().parents[2]; S = Path(sys.argv[1]); rd = lambda p: Path(p).read_text(encoding="utf-8")
 h = rd(S / "index.html"); N = json.loads(rd(S / "notes.json"))
 for n in N: n.pop("drive", None)
+# 圖解頁：私人連結換成網站上的頁面；沒有圖解頁的書，拿掉那一行
+SITE = "https://peterpita-tech.github.io/Peterpita/books/"; PG = {}
+for f in sorted(Path(sys.argv[2]).glob("*.html")) if len(sys.argv) > 2 else []: PG[f.stem] = rd(f)
+ART = {}   # 私人頁面代號 → 檔名
+for n in N:
+    m = re.search(r"^圖解版：\[[^\]]*\]\(https://claude\.ai/artifact/(\w+)\)", n.get("body", ""), re.M); k = n["id"][2:]
+    if not m: continue
+    if k in PG or (R / f"books/{k}.html").exists(): ART[m[1]] = k; n["body"] = n["body"].replace(f"https://claude.ai/artifact/{m[1]}", f"{SITE}{k}.html").replace("（關鍵詞、概念圖", "（概念圖")
+    else: n["body"] = re.sub(r"^圖解版：.*\n+", "", n["body"], count=1, flags=re.M)
+for k, t in PG.items():
+    t = re.sub(r"<h3>列出關鍵詞</h3><ul class=\"kw\">.*?</ul>\s*", "", t, flags=re.S)
+    for a, b in (("先認得詞，再分輕重，最後決定要學到什麼程度。", "先分輕重，再決定要學到什麼程度。"), ("認得下面這些詞，就抓得到主線。", "")): t = t.replace(a, b)
+    t = re.sub(r"https://claude\.ai/artifact/(\w+)", lambda m: ART[m[1]] + ".html" if m[1] in ART else "./", t)
+    t = t.replace('name="claude:search"', 'name="description"').replace("</title>", "</title><script>try{document.documentElement.dataset.theme=new URLSearchParams(location.search).get('theme')||localStorage.getItem('ea:theme')||'light'}catch{}</script>", 1)
+    assert "claude.ai" not in t and "要先認得哪些詞" not in t and "列出關鍵詞" not in t, k; (R / f"books/{k}.html").write_text(t, encoding="utf-8")
 cn = lambda n: (lambda d: d[n] if n < 10 else ("" if n < 20 else d[n // 10]) + "十" + (d[n % 10] if n % 10 else ""))("零一二三四五六七八九")
 books = sum(n["type"] == "source" for n in N) - 1
 
@@ -56,4 +72,4 @@ addEventListener('storage',e=>{if(e.key&&e.key.startsWith(K))fire(e.key.slice(K.
 h = re.sub(r'n\.drive&&/\^\[\\w-\]\+\$/\.test\(n\.drive\)\?`.*?`:', "false?'':", h, count=1)
 assert "drive.google" not in h, "還有雲端硬碟連結"
 (R / "books/index.html").write_text(h, encoding="utf-8"); shutil.copy(S / "reader.js", R / "books/reader.js")
-print("books/index.html", len(h.encode()), "筆記", len(N), "本書", books)
+print("圖解頁", sorted(PG)); print("books/index.html", len(h.encode()), "筆記", len(N), "本書", books)
