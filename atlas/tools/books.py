@@ -5,6 +5,17 @@
 """
 import json, re, shutil, sys
 from pathlib import Path
+def fast(h, N):
+    """書架最上方的「FAST 圖解筆記」：有圖解頁的書各放一張卡片。重跑會換掉舊的那一區。"""
+    esc = lambda t: t.replace("&", "&amp;").replace("<", "&lt;"); L = []
+    for n in N:
+        m = re.search(r"^圖解版：\[[^\]]*\]\([^)]*/books/([\w-]+)\.html\)(?:（(.*?)）)?", n.get("body", ""), re.M)
+        if m: L.append(f'<a href="{m[1]}.html" target="_top" style="--c:var(--{n["group"]})"><strong>{esc(re.split("：", n["title"])[0])}</strong><span>{esc((m[2] or "").split("；")[-1].removeprefix("含"))}</span></a>')
+    x = ('<!--fast--><style>.fa{max-width:1340px;margin:0 auto;padding:0 24px 26px}.fa h2{font-size:22px;margin:0 0 12px}.fa h2 small{font:500 14px/1.4 var(--sans);color:var(--mut);margin-left:12px}.fa>div{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:12px}.fa a{display:grid;gap:4px;align-content:start;padding:14px 18px;border-radius:14px;border-left:6px solid var(--c);background:var(--panel);text-decoration:none}.fa a:hover{background:var(--raise)}.fa strong{font:700 18px/1.45 var(--serif)}.fa span{font-size:14px;line-height:1.6;color:var(--mut)}@media(max-width:700px){.fa{padding:0 16px 20px}.fa h2 small{display:block;margin:4px 0 0}}</style>'
+         f'<section class="fa" aria-label="FAST 圖解筆記"><h2>FAST 圖解筆記<small>{len(L)} 本，用圖表讀懂一本書</small></h2><div>{"".join(L)}</div></section><!--/fast-->\n  ') if L else ""
+    h = re.sub(r"<!--fast-->.*?<!--/fast-->\s*", "", h, flags=re.S); k = '<div class="shelf" id="shelf">'; assert h.count(k) == 1; return h.replace(k, x + k)
+
+
 R = Path(__file__).resolve().parents[2]; S = Path(sys.argv[1]); rd = lambda p: Path(p).read_text(encoding="utf-8")
 h = rd(S / "index.html"); N = json.loads(rd(S / "notes.json"))
 for n in N: n.pop("drive", None)
@@ -71,5 +82,6 @@ addEventListener('storage',e=>{if(e.key&&e.key.startsWith(K))fire(e.key.slice(K.
 """ + h[i:]
 h = re.sub(r'n\.drive&&/\^\[\\w-\]\+\$/\.test\(n\.drive\)\?`.*?`:', "false?'':", h, count=1)
 assert "drive.google" not in h, "還有雲端硬碟連結"
+h = fast(h, N)
 (R / "books/index.html").write_text(h, encoding="utf-8"); shutil.copy(S / "reader.js", R / "books/reader.js")
 print("圖解頁", sorted(PG)); print("books/index.html", len(h.encode()), "筆記", len(N), "本書", books)
