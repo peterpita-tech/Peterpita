@@ -5,14 +5,30 @@
 """
 import json, re, shutil, sys
 from pathlib import Path
+HEX = {"#8fc1f5": "#c3c7cc", "#ff7a5f": "#f2696c", "#ff6a1f": "#f2696c", "#ff9a66": "#f58a8c", "#aeb2ba": "#a0a6ad", "#c3c5ca": "#c3c7cc"}
+
+# 圖說提到的顏色，跟著新配色改
+WORD = {"綠色是終極因": "藍色是終極因", "橘色是原料": "紅色是原料", "橘色是快變": "紅色是快變", "藍色長條是成交量最大": "紅色長條是成交量最大", "深色是書中認為": "藍色是書中認為"}
+
+
+def skin(t):
+    """圖解頁換成網站的字型與配色：拿掉 Google 字型，掛上 fonts.css 與 fast.css。重複執行結果不變。"""
+    t = re.sub(r'\n?<link[^>]*(?:fonts\.googleapis|fonts\.gstatic|\.\./fonts\.css|fast\.css)[^>]*>', "", t)
+    b = [m.end() for m in re.finditer("</style>", t)][-1]; head, body = t[:b], t[b:]
+    for x, y in {**HEX, **WORD}.items(): body = body.replace(x, y)
+    return head + '\n<link rel="stylesheet" href="../fonts.css">\n<link rel="stylesheet" href="fast.css?v=1">' + body
+
+
 def fast(h, N):
     """書架最上方的「FAST 圖解筆記」：有圖解頁的書各放一張卡片。重跑會換掉舊的那一區。"""
     esc = lambda t: t.replace("&", "&amp;").replace("<", "&lt;"); L = []
     for n in N:
         m = re.search(r"^圖解版：\[[^\]]*\]\([^)]*/books/([\w-]+)\.html\)(?:（(.*?)）)?", n.get("body", ""), re.M)
-        if m: L.append(f'<a href="{m[1]}.html" target="_top" style="--c:var(--{n["group"]})"><strong>{esc(re.split("：", n["title"])[0])}</strong><span>{esc((m[2] or "").split("；")[-1].removeprefix("含"))}</span></a>')
-    x = ('<!--fast--><style>.fa{max-width:1340px;margin:0 auto;padding:0 24px 26px}.fa h2{font-size:22px;margin:0 0 12px}.fa h2 small{font:500 14px/1.4 var(--sans);color:var(--mut);margin-left:12px}.fa>div{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:12px}.fa a{display:grid;gap:4px;align-content:start;padding:14px 18px;border-radius:14px;border-left:6px solid var(--c);background:var(--panel);text-decoration:none}.fa a:hover{background:var(--raise)}.fa strong{font:700 18px/1.45 var(--serif)}.fa span{font-size:14px;line-height:1.6;color:var(--mut)}@media(max-width:700px){.fa{padding:0 16px 20px}.fa h2 small{display:block;margin:4px 0 0}}</style>'
+        if m: L.append(f'<a href="{m[1]}.html" target="_top"><strong>{esc(re.split("：", n["title"])[0])}</strong><span>{esc((m[2] or "").split("；")[-1].removeprefix("含"))}</span></a>')
+    x = ('<!--fast--><style>.fa{max-width:1340px;margin:0 auto;padding:0 24px 26px}.fa h2{font-size:22px;margin:0 0 12px}.fa h2 small{font:500 14px/1.4 var(--sans);color:var(--mut);margin-left:12px}.fa>div{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:12px}.fa a{display:grid;gap:4px;align-content:start;padding:14px 18px;border-radius:14px;background:var(--panel);text-decoration:none}.fa a:hover{background:var(--raise)}.fa strong{font:700 18px/1.45 var(--serif)}.fa span{font-size:14px;line-height:1.6;color:var(--mut)}@media(max-width:700px){.fa{padding:0 16px 20px}.fa h2 small{display:block;margin:4px 0 0}}</style>'
          f'<section class="fa" aria-label="FAST 圖解筆記"><h2>FAST 圖解筆記<small>{len(L)} 本，用圖表讀懂一本書</small></h2><div>{"".join(L)}</div></section><!--/fast-->\n  ') if L else ""
+    # 左側的裝飾直線不用：章節目錄的目前位置改用底色
+    h = h.replace("border:0;border-left:3px solid transparent;border-radius:0;min-height:40px", "border:0;border-radius:10px;min-height:40px").replace(".cnav button[aria-current]{border-color:var(--c);", ".cnav button[aria-current]{background:var(--raise);")
     h = re.sub(r"<!--fast-->.*?<!--/fast-->\s*", "", h, flags=re.S); k = '<div class="shelf" id="shelf">'; assert h.count(k) == 1; return h.replace(k, x + k)
 
 
@@ -33,7 +49,7 @@ for k, t in PG.items():
     for a, b in (("先認得詞，再分輕重，最後決定要學到什麼程度。", "先分輕重，再決定要學到什麼程度。"), ("認得下面這些詞，就抓得到主線。", "")): t = t.replace(a, b)
     t = re.sub(r"https://claude\.ai/artifact/(\w+)", lambda m: ART[m[1]] + ".html" if m[1] in ART else "./", t)
     t = t.replace('name="claude:search"', 'name="description"').replace("</title>", "</title><script>try{document.documentElement.dataset.theme=new URLSearchParams(location.search).get('theme')||localStorage.getItem('ea:theme')||'light'}catch{}</script>", 1)
-    assert "claude.ai" not in t and "要先認得哪些詞" not in t and "列出關鍵詞" not in t, k; (R / f"books/{k}.html").write_text(t, encoding="utf-8")
+    assert "claude.ai" not in t and "要先認得哪些詞" not in t and "列出關鍵詞" not in t, k; (R / f"books/{k}.html").write_text(skin(t), encoding="utf-8")
 cn = lambda n: (lambda d: d[n] if n < 10 else ("" if n < 20 else d[n // 10]) + "十" + (d[n % 10] if n % 10 else ""))("零一二三四五六七八九")
 books = sum(n["type"] == "source" for n in N) - 1
 
