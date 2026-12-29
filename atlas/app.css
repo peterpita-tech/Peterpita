@@ -206,7 +206,5 @@ tr.on td{background:var(--card2)}
 @media(max-width:900px){.tab{grid-template-columns:repeat(7,1fr)}.tab a{font-size:14px}}
 .sgd p a small{margin-left:4px}
 @media(max-width:600px){nav.ct[aria-label=策略類別] .pill,.sgd .snav .ct .pill{padding:0 11px;font-size:14px}.sgd .snav .ct{gap:7px}.sgd .snav .seg a{padding:0 10px}}
-/* 盤中即時報價 */
-.foot a+a{margin-left:20px}
+/* 盤中報價的圓點 */
 .lv::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--hi);margin-right:7px;vertical-align:middle}.px .lv::before{width:12px;height:12px;margin-right:12px}
-.lvf{display:grid;gap:16px;margin-top:18px}.lvf label{display:grid;gap:6px;font-size:15px}.lvf input,.lvf select{width:100%;min-height:46px;padding:0 14px;border:0;border-radius:12px;background:light-dark(#fbfcfc,#2f3135);color:var(--text);font:inherit}.lvo{margin:12px 0;padding-left:1.3em}.lvo li{margin:8px 0}

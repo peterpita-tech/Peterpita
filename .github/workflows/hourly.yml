@@ -69,11 +69,16 @@ jobs:
             busy=$(gh run list --workflow daily.yml --limit 10 --json status --jq '[.[]|select(.status!="completed")]|length')
             if [ "$busy" = 0 ]; then gh workflow run daily.yml --ref "$GITHUB_REF_NAME" -f market=auto && echo "已觸發盤後更新"; else echo "盤後更新正在執行"; fi
           }
+          live() {   # 開盤日 08:30 到 13:30，盤中報價沒在跑就啟動
+            [ "$(TZ=Asia/Taipei date +%u)" -le 5 ] && h=$(TZ=Asia/Taipei date +%-H%M) && [ "$h" -ge 830 ] && [ "$h" -le 1330 ] || return 0
+            n=$(gh run list --workflow live.yml --limit 10 --json status --jq '[.[]|select(.status!="completed")]|length')
+            [ "$n" = 0 ] && gh workflow run live.yml --ref "$GITHUB_REF_NAME" && echo "已啟動盤中報價"; return 0
+          }
           newer() { gh run list --workflow hourly.yml --limit 20 --json databaseId,status --jq "[.[]|select(.databaseId>$GITHUB_RUN_ID and .status!=\"completed\")]|length"; }
-          check || true
+          check || true; live || true
           for t in 1 2; do   # 05 分與 35 分各檢查一次，05 分時啟動下一輪
             now=$(date +%s); next=$(( ((now - 300) / 1800 + 1) * 1800 + 300 )); sleep $(( next - now ))
             [ "$(newer)" -gt 0 ] && { echo "已有較新的一輪，由它接續"; exit 0; }
-            check || true
+            check || true; live || true
             if [ "$(date +%M)" -lt 20 ]; then gh workflow run hourly.yml --ref "$GITHUB_REF_NAME"; echo "已觸發下一輪"; exit 0; fi
           done
