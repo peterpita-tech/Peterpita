@@ -1,0 +1,18 @@
+/* FAST 圖解筆記共用樣式：字型與配色跟網站一致。放在每一頁自己的樣式之後，由 atlas/tools/books.py 掛上。
+   左側或上方的裝飾直線一律不用。 */
+:root{--bg:light-dark(#dde1e5,#1d1e20);--ink:light-dark(#101214,#f0f1f3);--mut:light-dark(#525a62,#a0a6ad);--line:light-dark(#c3cad0,#3a3c41);
+/* 前四本 */
+--sea:light-dark(#eff1f3,#28292c);--soft:light-dark(#eff1f3,#28292c);--land:light-dark(#bcc4cb,#4a4e55);--go:light-dark(#2f62b5,#8fb6f5);--slow:light-dark(#c5282f,#f2696c);--on:light-dark(#fff,#141517);
+/* 日圓王子、算力時代 */
+--blue:light-dark(#2f62b5,#3a68b4);--bt:light-dark(#2f62b5,#8fb6f5);--pale:light-dark(#eff1f3,#28292c);--red:light-dark(#c5282f,#b83a40);--rt:light-dark(#c5282f,#f2696c);--rp:light-dark(#f3dfe0,#3a2325);--gry:light-dark(#cbd1d7,#3a3c41)}
+body,button,.q h3,.sum b,svg text{font-family:"Atlas Serif","Noto Serif TC","Songti TC","PMingLiU",serif}
+body{font-weight:500}
+h1,h2,h3,h4,nav b,.bar a b{font-weight:700}
+a,h2 span,nav b,.bar a b{color:var(--ink)}:focus-visible{outline-color:var(--ink)!important}
+.q h3{font-weight:700;font-size:22px}.sum b{font-weight:700;font-size:20px}
+.map,.stairs div,.quad>div,.band>div,.led div,.loop div,.push aside{border-radius:12px}
+.stairs div{border-top:0}.stairs{gap:8px}
+button{border-radius:22px;border:1px solid var(--line);color:var(--ink)}button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.sum{background:light-dark(#26282b,#313337);color:#f4f5f6;border-radius:14px;margin-top:4px}
+body>header{background:light-dark(#26282b,#28292c);color:#f4f5f6}body>header .by{color:#c3c7cc}
+.tap .src{background:#f4f5f6;color:#101214}.tap div{background:#45484e}.tap .bad{background:#b83a40}
