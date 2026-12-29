@@ -232,6 +232,12 @@ def main():
     # ---- 供應鏈輪動
     ix2 = X["tw"].get("^TWII"); rt = rot.build(HERE / "src/ind.json", {r["c"]: X["tw"][r["s"]]["Adj Close"] for r in rows if r["k"] and r["cap"] and r["s"] in X["tw"]}, None if ix2 is None else ix2["Close"])
     dump(D / "rot.json", rt); meta["parts"]["rot"] = {"date": rt["date"], "n": len(rt["c"])}
+    # 美股版：名單在 src/ind_us.json，大盤用 SPY（含股利）；算不出來時頁面只少輪動，其餘照常
+    try:
+        spy = X["us"].get("SPY"); ru = rot.build(HERE / "src/ind_us.json", {r["s"]: X["us"][r["s"]]["Adj Close"] for r in rows if not r["k"] and r["cap"] and r["s"] != "SPY" and r["s"] in X["us"]}, None if spy is None else spy["Adj Close"])
+        dump(D / "rot_us.json", ru); meta["parts"]["rot_us"] = {"date": ru["date"], "n": len(ru["c"])}
+    except Exception as e:  # noqa: BLE001
+        warn.append(f"美股供應鏈輪動沒有更新：{type(e).__name__} {e}")
 
     # ---- 甘乃準
     g = load(OUT / "gann.json"); R = g["rows"]; dump(D / "gann.json", {"up": g["updated"], "d": [r["d"] for r in R], **{k: [num(r.get(k), 0) for r in R] for k in ("fi", "it", "b5", "s5", "oi")}, "ix": [num(r.get("twii")) for r in R]}); meta["parts"]["gann"] = {"date": R[-1]["d"], "n": len(R)}
