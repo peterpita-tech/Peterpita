@@ -10,7 +10,7 @@
 - `parts3d.js`：3D 引擎與模型，由 `src/3d/` 打包而成（Three.js，MIT 授權）。改模型後在該資料夾執行 `npm i && npm run build`，再跑 `tools/anchors.js`（重算引線落點，跑完要再打包一次）與 `tools/pics.js`（重畫縮圖）。模型分三個檔：`models.js`（前四個產品）、`models2.js`（CPO 到貨櫃輪）、`models3.js`（金融、塑化、鋼鐵、食品）。
 - `tools.js`、`macro.js`、`sn.js`、`chain.js`：今日頁的指標與新聞、甘乃準、CMS 試算、總經圖表、SN 走勢圖、供應鏈。用到才載入。
 - `sw.js`：看過的內容先用快取顯示，再到背景檢查新資料；新聞先走網路。
-- `live.js`：台股盤中即時報價（`#/live`）。每位使用者填自己的富果行情金鑰，瀏覽器直接連富果的 WebSocket；金鑰存在 localStorage 的 `ea:fugle`。免費方案同時 5 檔，其餘輪流查詢。網站本身不保存、不轉送即時行情，對外轉送要先和證交所、櫃買簽約。
+- `live.js`：台股盤中報價。`pipeline/live.py`（`.github/workflows/live.yml`）在開盤期間每兩分鐘抓一次 Yahoo Finance，覆蓋 `live` 分支的 `live.json`；網頁每分鐘讀一次。Yahoo 的台股報價延遲約 20 分鐘，頁面上要標明。
 - `desk.js`：昨晚美股對台股（`#/tools/lead`）、行事曆（`#/tools/cal`）與今日頁的「複製今日重點」。
 - `rot.py`、`src/ind.json`：供應鏈輪動。每天用還原股價算每條供應鏈一週、一個月、三個月的中位數，輸出 `data/rot.json`。公司名單改過之後，先跑 `node tools/ind.js` 更新 `src/ind.json`。
 - `cal.py`：行事曆，輸出 `data/cal.json`。法說會讀重大訊息的公告內文（每小時更新），除權息、股東會與休市日取自證交所與櫃買的公開資料（每天更新），單一來源失敗就沿用上一版。
