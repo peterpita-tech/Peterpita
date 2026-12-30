@@ -27,6 +27,7 @@
 - `ig.js`、`ig.py`：隱含成長率（`#/tools/g`）。股價拆成淨值、未來兩年超額利潤與其餘三層，反推兩年後的永續成長率。`ig.py` 整理輸入並逐檔驗算，算式在瀏覽器執行；「只長 4% 的價」只在離線版顯示。
 - `record.js`、`track.py`、`track.sh`：選股實際紀錄（`#/strategy/record`）。每天把強勢股 80 分以上、每月前 10 檔、驚喜新高、營收創高動能與 VCP 突破的名單寫進 `track` 分支的 `picks.jsonl`，持有 5、20、60 個交易日到期後把結果寫進 `results.jsonl`。兩個檔案只往後加，每行帶前一行的雜湊值；`track.sh push` 發現舊內容不同就拒絕寫入。漲跌算法在 `pipeline/events.py`，回測與實際紀錄共用。停用條件寫在 `track.py` 的 `STOP`，中途不改。
 - `strong.js`、`win.py`：台股強勢股儀表板（`#/strategy/strong`）。總分 100（基本面 60、技術面 20、籌碼面 20）、本益比位階、獲利動能與供應鏈族群，每次組站時重算；門檻自訂，寫在 `src/win.json` 的 `how`。
+- `calc.js`：四個試算工具，指數估值（`#/tools/idx`）、債券（`bond`）、配息行事曆（`coupon`）、公司債利差（`spread`）。使用者填的數字只存在瀏覽器，預設值只用公開資料。
 - `win_us.py`、`src/winu.json`、`src/segu.json`、`tools/bt_us.py`：美股強勢股儀表板（`#/strategy/strong-us`），畫面和台股共用 `strong.js`。沒有月營收與法人買賣超，基本面改用每季營收與淨利（`pipeline/us_fund.py` 從 SEC 抓，剛公布的一季與外國公司用 Yahoo Finance），籌碼改成空單變化、回補天數與量能（FINRA 空單餘額）。位階用未來 12 個月的預估 EPS。配分照台股先訂好才回測，結果沒有通過（t 值 0.65），照實寫在規則頁；回測要用 `tools/bt_us.py` 自備股價、季報與空單檔重跑。美股的實際紀錄存在 `track` 分支的 `picks_us.jsonl`、`results_us.jsonl`。
   - `src/win.json` 是固定檔（2026/12/24 計算）：回測、每月名單與每月分數的起點。之後每月第一個 16 日以後的交易日收盤選出新名單，接在網站上一版的後面。
   - `src/seg.json` 由 `tools/ind.js` 產生，`src/twind.json` 是交易所產業分類，月營收頁面有新的分類就覆蓋。

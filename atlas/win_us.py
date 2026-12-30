@@ -24,7 +24,7 @@ HERE = Path(__file__).resolve().parent
 FUL = [20, 20, 20, 5, 4, 4, 7, 5, 5, 10]
 F3, T4, C3 = ["營收成長", "獲利成長", "預估上修"], ["站上季線", "站上年線", "均線多頭", "離高點"], ["空單減少", "回補天數", "量能"]
 short = lambda n: re.sub(r"(,? (Inc|Incorporated|Corp|Corporation|Company|Co|Ltd|Limited|plc|PLC|N\.?V|S\.?A|SE|AG|L\.?P|LLC|Holdings?|Group|& Co)\.?)+$", "", n or "") or n   # 公司名稱去掉 Inc. 之類的字尾，表格才放得下
-company = lambda r, j: bool(r["i"]) or any(v is not None for v in (j.get("qt") or {}).get("rev") or [])   # 封閉型基金與信託沒有產業也沒有營收，不收
+company = lambda j: bool(j.get("ind")) or any(v is not None for v in (j.get("qt") or {}).get("rev") or [])   # 封閉型基金與信託沒有產業也沒有營收，不收
 TOP, MIN = 10, 2e7                            # 每月名單檔數；名單只收近 20 日平均成交 2,000 萬美元以上
 
 
@@ -96,9 +96,9 @@ def build(D, rows, files, X, OUT, dump, site):
     def old(f):
         try: return requests.get(f"{site}/data/{f}", timeout=30).json()
         except Exception: return None  # noqa: BLE001  第一次發布，或網站暫時連不上
-    P = X["us"]; spy = P["SPY"]; R = {r["s"]: r for r in rows if not r["k"] and r["cap"] and r["s"] != "SPY" and r["s"] in P and r["s"] in files and company(r, files[r["s"]][1])}; J = {c: files[c][1] for c in R}; I = spy["Close"].dropna().index[-560:]; T = I[-1]
+    P = X["us"]; spy = P["SPY"]; R = {r["s"]: r for r in rows if not r["k"] and r["cap"] and r["s"] != "SPY" and r["s"] in P and r["s"] in files and company(files[r["s"]][1])}; J = {c: files[c][1] for c in R}; I = spy["Close"].dropna().index[-560:]; T = I[-1]
     q = pd.read_parquet(OUT / "usq.parquet"); si = pd.read_parquet(OUT / "short.parquet"); K_ = Core(P, list(R), fresh(q, J, T), si, I); C, raw, V, a, rf = K_.C, K_.raw, K_.V, K_.a, K_.rf
-    x = K_.feat(T); ES = estimates(J); A, src = parts(x, ES); B, _ = parts(x); keep = sorted(x.index[x.amt.notna()]); IND = lambda c: NM["i"].get(R[c]["i"], R[c]["i"] or "")
+    x = K_.feat(T); ES = estimates(J); A, src = parts(x, ES); B, _ = parts(x); keep = sorted(x.index[x.amt.notna()]); IND = lambda c: NM["i"].get(J[c].get("ind"), J[c].get("ind") or "")
     if len(keep) < 1500: raise SystemExit(f"美股強勢股只有 {len(keep)} 檔")
     days = I[-120:]; S = {k: [] for k in "c n k px ch amt cap s s0 p p0 z z27 pe m sd e26 e27 g1 g2 mo md ms u90 yo r3 r12 r20 r60 hi m60 m240 fi it sr dy na src ind".split()}; cents = lambda s: [None if v != v else int(round(v * 100)) for v in s]; SI = {c: z.tail(12) for c, z in K_.si.groupby("s")}; QT = {c: z.tail(12) for c, z in K_.q.sort_values("i").groupby("s")}; es = lambda c, k, n: r_(ES[k].get(c, np.nan), n)
     for c in keep:
