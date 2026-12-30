@@ -124,7 +124,7 @@ def index_close(S):
         for x in r["data"]:
             y, m, d = x[0].split("/"); t, c = pd.Timestamp(int(y) + 1911, int(m), int(d)), float(x[4].replace(",", ""))
             if t in f.index: f.loc[t, ["Close", "Adj Close"]] = c
-            elif t > f.index[-1]: f.loc[t] = [c, c, c, c, c, 0]
+            elif t > f.index[0]: f.loc[t] = [c, c, c, c, c, 0]
         S["^TWII"] = f.sort_index()
     except Exception as e: say("加權指數官方收盤抓取失敗", str(e)[:90])  # noqa: BLE001
 
@@ -204,6 +204,9 @@ def update(mk, syms, off=None):
             S[s] = pd.concat([a[a.index < b.index[0]], b, a[a.index > b.index[-1]]])   # Yahoo 有時把已收盤的最後一天清空，手上有的就留著
         if redo: say(f"{len(redo)} 檔還原價有變動，重抓歷史"); new += redo
     if new: S.update(fetch(new, START))
+    end = cutoff(mk)
+    for s in syms:   # 先拿掉盤中的 K 棒，不然補價時會以為最後一天已經有了
+        if s in S and len(S[s]) and S[s].index[-1] > end: S[s] = S[s][S[s].index <= end]
     if mk == "tw": patch(S, off or official()); index_close(S)
     else: patch(S, us_close(S, syms))
     d, cov = tidy(S, mk, syms); save(mk)

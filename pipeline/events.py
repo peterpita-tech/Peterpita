@@ -9,6 +9,7 @@ FEE, TAX = 0.001425, 0.003
 NET = (1 - FEE) * (1 - FEE - TAX)     # 買進手續費、賣出手續費加交易稅
 GAP = 60                              # 同一檔在這麼多個交易日內只算一次
 LIMIT = 0.095                         # 開盤就漲停視為買不到
+JUMP = 0.15                           # 台股一天最多漲跌 10%，還原價超過這個幅度就是減資或除權沒有還原，不能用
 
 
 def outcome(o, c, e, h, prev=None):
@@ -19,6 +20,12 @@ def outcome(o, c, e, h, prev=None):
     w = c[e:e + h]; w = w[np.isfinite(w)]     # 途中下市或停牌時，用最後一個收盤價
     if not len(w): return None
     return w[-1] / o[e] * NET - 1, min(0.0, w.min() / o[e] - 1)
+
+
+def broken(c, e, h):
+    """持有期間（含買進前一天）的收盤價有沒有不可能的跳動"""
+    w = c[max(e - 1, 0):e + h]; w = w[np.isfinite(w)]
+    return len(w) > 1 and np.abs(w[1:] / w[:-1] - 1).max() > JUMP
 
 
 def summary(R):
@@ -35,7 +42,7 @@ def history(position, check, O, C, bo, bc, start):
     bo, bc = bo.reindex(I).to_numpy(float), bc.reindex(I).ffill().to_numpy(float); i0 = I.searchsorted(pd.Timestamp(start))
     if check is None: new = pos & ~np.vstack([np.zeros((1, pos.shape[1]), bool), pos[:-1]]); days = range(max(i0, 1), len(I))
     else: new = pos; days = [I.get_loc(d) for d in check if d in I and I.get_loc(d) >= i0]
-    last, R, miss = {}, {h: [] for h in H}, 0
+    last, R, miss, bad = {}, {h: [] for h in H}, 0, 0
     for t in days:
         for j in np.flatnonzero(new[t]):
             if t - last.get(j, -10**6) < GAP: continue
@@ -43,5 +50,6 @@ def history(position, check, O, C, bo, bc, start):
             if e >= len(I): continue
             if outcome(o[:, j], c[:, j], e, 1) is None: miss += 1; continue
             for h in H:
-                if e + h <= len(I): R[h].append((outcome(o[:, j], c[:, j], e, h)[0], bc[e + h - 1] / bo[e] - 1))
-    return {"from": f"{pd.Timestamp(start):%Y-%m}", "to": f"{I[-1]:%Y-%m-%d}", "miss": miss, **{str(h): summary(R[h]) for h in H}}
+                if e + h <= len(I) and broken(c[:, j], e, h): bad += h == H[-1]
+                elif e + h <= len(I): R[h].append((outcome(o[:, j], c[:, j], e, h)[0], bc[e + h - 1] / bo[e] - 1))
+    return {"from": f"{pd.Timestamp(start):%Y-%m}", "to": f"{I[-1]:%Y-%m-%d}", "miss": miss, "bad": bad, **{str(h): summary(R[h]) for h in H}}

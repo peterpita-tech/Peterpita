@@ -118,7 +118,7 @@ def build(dir_, P, R, hot, parts, strat, now=None):
         row = [s, d, c, v, f"{I[e]:%Y-%m-%d}" if e < len(I) else None, None, None, None, None]     # 5、20、60 日報酬與至今
         for j, h in enumerate(ev.H):
             r = done.get((s, c, d, h))
-            if r is None and e + h <= len(I):
+            if r is None and e + h <= len(I) and not (c in C and ev.broken(C[c], e, h) and len(I) - e - h < 10):   # 還原價有異常跳動時，先等十個交易日讓來源修正
                 y = ev.outcome(O[c], C[c], e, h) if c in O else None; r = {"s": s, "c": c, "d": d, "h": h, "e": row[4], "r": None if y is None else round(y[0], 4), "b": bm(e, e + h - 1), "m": None if y is None else round(y[1], 4)}; new.append(r); done[s, c, d, h] = r
             if r is not None: row[5 + j] = r["r"] if r["r"] is not None else "x"
         if e < len(I) and c in O: y = ev.outcome(O[c], C[c], e, len(I) - e); row[8] = "x" if y is None else round(y[0], 4)
