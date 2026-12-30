@@ -93,7 +93,7 @@ def news_part(D, meta):
     if (NEWS / "ns.json").exists(): shutil.copy(NEWS / "ns.json", D / "ns.json"); n = load(D / "ns.json"); meta["parts"]["news"] = {"date": n["generated_at_tpe"][:10], "time": n["generated_at_tpe"], "n": len(n["news"])}
     if (NEWS / "fred/i.json").exists():
         shutil.rmtree(D / "fred", ignore_errors=True); shutil.copytree(NEWS / "fred", D / "fred"); z = load(D / "fred/i.json"); meta["parts"]["fred"] = {"date": z["up"][:10], "n": len(z["s"])}
-    if (NEWS / "board.json").exists(): b = load(NEWS / "board.json"); dump(D / "board.json", {k: v for k, v in b.items() if k != "t"}); meta["parts"]["board"] = {"date": max((b[k]["up"] for k in ("ff", "mv", "cal") if k in b), default=""), "n": sum(k in b for k in ("cot", "ff", "tw", "ct", "cal", "mv"))}
+    if (NEWS / "board.json").exists(): b = load(NEWS / "board.json"); dump(D / "board.json", {k: v for k, v in b.items() if k not in ("t", "ver")}); meta["parts"]["board"] = {"date": max((b[k]["up"] for k in ("ff", "mv", "cal") if k in b), default=""), "n": sum(k in b for k in ("cot", "ff", "tw", "ct", "cal", "mv"))}
     if (NEWS / "mops_raw.json").exists():
         z = load(NEWS / "mops_raw.json"); by, L = defaultdict(list), []
         for r in z["rows"]: by[r["date"]].append(r.get("desc") or ""); L.append([r["date"], (r.get("time") or "")[:5], r["code"], r["name"], r["subject"], r.get("clause") or "", len(by[r["date"]]) - 1])

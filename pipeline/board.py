@@ -28,6 +28,7 @@ from common import NEWS  # noqa: E402
 
 UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"}
 TODAY = dt.date.today()
+VER = 2      # 解析方式改了就加一，下一輪會全部重抓
 EVERY = {"cot": 6, "ff": 1, "tw": 12, "ct": 12, "cal": 24, "mv": 6}      # 幾小時抓一次
 
 
@@ -218,7 +219,11 @@ def ct(prev):
 
 
 # ---------------------------------------------------------------- 會議與公布日
-REL = {10: "美國消費者物價（CPI）", 46: "美國生產者物價（PPI）", 50: "美國就業報告", 9: "美國零售銷售", 192: "美國職缺（JOLTS）", 13: "美國工業生產", 27: "美國新屋開工", 91: "密西根大學消費者信心", 180: "美國初領失業金", 95: "美國耐久財訂單"}
+REL = {"Consumer Price Index": "美國消費者物價（CPI）", "Producer Price Index": "美國生產者物價（PPI）", "Employment Situation": "美國就業報告", "JOLTS": "美國職缺（JOLTS）", "Industrial Production": "美國工業生產", "Michigan Consumer Survey": "密西根大學消費者信心", "ISM Manufacturing": "ISM 製造業", "ISM Non-Manufacturing": "ISM 服務業", "ISM Services": "ISM 服務業", "Empire State Manufacturing": "紐約聯準會製造業調查", "Philadelphia Fed Manufacturing": "費城聯準會製造業調查"}
+
+CEN = {"Advance Monthly Sales for Retail": "美國零售銷售", "New Residential Construction": "美國新屋開工", "Advance Report on Durable Goods": "美國耐久財訂單"}
+# 勞工統計局不開放程式讀取，紐約聯準會的日曆又常到當月才補齊，先照勞工統計局公布的 2027 年日程手動列出；日曆有同月同項時以日曆為準
+BLS = (("2027-01-05", "美國職缺（JOLTS）"), ("2027-01-08", "美國就業報告"), ("2027-01-13", "美國消費者物價（CPI）"), ("2027-01-14", "美國生產者物價（PPI）"), ("2027-02-05", "美國就業報告"), ("2027-02-11", "美國消費者物價（CPI）"), ("2027-02-12", "美國生產者物價（PPI）"))
 
 
 def cal(prev):
@@ -236,16 +241,30 @@ def cal(prev):
                 if y and m and (mo := next((v for k, v in MO.items() if k.startswith((m[2] or m[1])[:3])), None)): add(dt.date(int(y[0]), mo, int(m[3])), "日本央行利率決議", "日本央行", 1)
     def bea():
         W = {"GDP (": "美國 GDP", "Personal Income and Outlays": "美國個人所得與 PCE 物價", "U.S. International Trade in Goods": "美國貿易收支"}
-        for d, s in re.findall(r"DTSTART[^:]*:(\d{8})[\s\S]{0,400}?SUMMARY:([^\r\n]+)", get("https://www.bea.gov/news/schedule/ics/online-calendar-subscription.ics").text):
+        for e in get("https://www.bea.gov/news/schedule/ics/online-calendar-subscription.ics").text.split("BEGIN:VEVENT")[1:]:
+            d, s = re.search(r"DTSTART[^:]*:(\d{8})", e), re.search(r"SUMMARY:([^\r\n]+)", e)     # 欄位順序不固定，一筆一筆拆
+            if not d or not s: continue
+            d, s = d[1], s[1]
             n = next((v for k, v in W.items() if s.startswith(k)), None)
             if n: add(dt.datetime.strptime(d, "%Y%m%d").date(), n, "美國經濟分析局", 0)
-    def frd():
-        key = os.environ.get("FRED_API_KEY")
-        if not key: raise RuntimeError("沒有 FRED 金鑰")
-        for i, n in REL.items():
-            for x in get("https://api.stlouisfed.org/fred/release/dates", params={"release_id": i, "api_key": key, "file_type": "json", "include_release_dates_with_no_data": "true", "sort_order": "desc", "limit": 20}).json()["release_dates"]: add(dt.date.fromisoformat(x["date"]), n, "FRED", 0)
+    def nyf():  # 紐約聯準會整理的美國數據公布日曆，一個月一頁，下個月的頁面還沒出來時沒有格子
+        n = 0
+        for k in range(3):
+            y, m = divmod(TODAY.year * 12 + TODAY.month - 1 + k, 12); a = dt.date(y, m + 1, 1); r = requests.get(f"https://www.newyorkfed.org/research/calendars/i-{a.strftime('%b%y').lower()}.html", headers=UA, timeout=60)
+            if a.strftime("%B %Y") not in r.text: continue
+            for d, c in re.findall(r"<div>\s*(\d\d)\s*<br\s*/?>([\s\S]*?)</div>", r.text):
+                for t in re.findall(r"<a [^>]*>([^<]+)</a>", c):
+                    z = next((v for q, v in REL.items() if t.strip().startswith(q)), None)
+                    if z: add(a.replace(day=int(d)), z, "紐約聯準會", 0); n += 1
+        if not n: raise RuntimeError("日曆沒有內容")
+    def cen():
+        for n, d in re.findall(r"<tr[^>]*>\s*<td[^>]*>\s*(?:<a[^>]*>)?([^<]+)[\s\S]{0,60}?<td sorttable_customkey=\"(\d{8})", get("https://www.census.gov/economic-indicators/calendar-listview.html").text):
+            z = next((v for k, v in CEN.items() if " ".join(n.split()).startswith(k)), None)
+            if z: add(dt.datetime.strptime(d, "%Y%m%d").date(), z, "普查局", 0)
     def fed(): [add(d, "聯準會利率決議", "聯準會", 1) for d in fomc()]
-    for j in (("聯準會", fed), ("歐洲央行", ecb), ("日本央行", boj), ("經濟分析局", bea), ("FRED", frd)): do(*j)
+    for j in (("聯準會", fed), ("歐洲央行", ecb), ("日本央行", boj), ("經濟分析局", bea), ("紐約聯準會", nyf), ("普查局", cen)): do(*j)
+    for d, n in BLS:
+        if not any(x[1] == n and x[0][:7] == d[:7] for x in out): add(dt.date.fromisoformat(d), n, "勞工統計局", 0)
     if not out: raise RuntimeError("；".join(err))
     bad = {e.split(" ")[0] for e in err}; out += [x for x in (prev or {}).get("r", []) if x[2].replace("美國", "") in bad and x[0] >= TODAY.isoformat()]
     return {"up": TODAY.isoformat(), "r": sorted({tuple(x) for x in out}), "err": err}
@@ -272,7 +291,7 @@ def mv(_):
 
 
 def main():
-    p = NEWS / "board.json"; o = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}; now = dt.datetime.now(dt.timezone.utc); T = o.setdefault("t", {}); E = {}; force = "--all" in sys.argv
+    p = NEWS / "board.json"; o = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}; now = dt.datetime.now(dt.timezone.utc); T = o.setdefault("t", {}); E = {}; force = "--all" in sys.argv or o.get("ver") != VER; o["ver"] = VER
     for k, f in (("cot", cot), ("ff", ff), ("tw", tw), ("ct", ct), ("cal", cal), ("mv", mv)):
         if not force and k in o and k in T and (now - dt.datetime.fromisoformat(T[k])).total_seconds() < EVERY[k] * 3600 - 600: continue
         try: o[k] = f(o.get(k)); p.parent.mkdir(parents=True, exist_ok=True); p.write_text(json.dumps(o, ensure_ascii=False), encoding="utf-8"); T[k] = now.isoformat(timespec="seconds"); print("[board]", k, o[k]["up"], o[k].get("err") or "")

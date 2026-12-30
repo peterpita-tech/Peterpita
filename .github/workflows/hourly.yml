@@ -8,7 +8,7 @@ on:
     - cron: "41 */3 * * *"
   push:
     branches: [main, "claude/relaxed-wozniak-nvxtgu"]
-    paths: ["pipeline/news.py", "pipeline/mops.py", "pipeline/macro/**", ".github/workflows/hourly.yml"]
+    paths: ["pipeline/news.py", "pipeline/mops.py", "pipeline/board.py", "pipeline/macro/**", ".github/workflows/hourly.yml"]
 
 permissions:
   contents: read
@@ -34,7 +34,6 @@ jobs:
       - name: 總經儀表板資料
         continue-on-error: true
         timeout-minutes: 8
-        env: { FRED_API_KEY: "${{ secrets.FRED_API_KEY }}" }
         run: python pipeline/board.py
       - name: 重大訊息
         id: m
