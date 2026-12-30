@@ -13,7 +13,7 @@ jobs:
         with: { path: strategies-us/.cache, key: "sec-cache-x", restore-keys: sec-cache- }
       - run: |
           cd pipeline && python -c "
-          import sec_data; d=sec_data.panel(2017); d['rev']=d['rev'].astype('float64'); d.to_parquet('/tmp/usq.parquet',compression='zstd',index=False); print(len(d), d.s.nunique())"
+          import sec_data; d=sec_data.panel(2017); d.to_parquet('/tmp/usq.parquet',compression='zstd',index=False); print(len(d), d.s.nunique())"
       - run: |
           git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -q --orphan us-data; git rm -rfq --cached .; cp /tmp/usq.parquet .; git add -f usq.parquet; git commit -qm "美股每季營收與淨利（SEC）"; git push -qf origin us-data
