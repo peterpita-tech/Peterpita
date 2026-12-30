@@ -5,7 +5,7 @@
 
 三個保護：
 1. 只收已收盤的交易日，盤中不會混進半天的 K 棒。
-2. 台股最後一天以證交所、櫃買公布的收盤價為準（Yahoo 在午夜後常把最後一天的收盤價清空）。
+2. 台股最後一天以證交所、櫃買公布的收盤價為準（Yahoo 在午夜後常把最後一天的收盤價清空）；美股遇到同樣情形，用 TradingView 的收盤行情補。
 3. 最後一天有價格的檔數不到九成，視為資料未到齊，不採用那一天。
 """
 import csv, datetime as dt, io, json, os, re, sys, time
@@ -98,6 +98,23 @@ def official():
     return out
 
 
+def us_close(S, syms):
+    """Yahoo 缺美股最後一天時，用 TradingView 的收盤行情補。Yahoo 已有九成就不用"""
+    end = cutoff("us"); n = sum(s in S and len(S[s]) and S[s].index[-1] >= end and S[s]["Close"].iloc[-1] > 0 for s in syms)
+    if end.dayofweek > 4 or n >= .9 * len(syms): return {}
+    col, out = ["name", "close", "open", "high", "low", "volume", "time"], {}
+    try:
+        for q in ({"filter": [{"left": "market_cap_basic", "operation": "egreater", "right": 5e8}], "range": [0, 8000]}, {"symbols": {"tickers": ["AMEX:SPY"]}, "range": [0, 5]}):
+            r = requests.post("https://scanner.tradingview.com/america/scan", json={"columns": col, "markets": ["america"], **q}, headers=UA, timeout=60); r.raise_for_status()
+            for x in r.json()["data"]:
+                c, p, o, h, l, v, t = x["d"]; s = c.replace(".", "-").replace("/", "-")
+                if not all(k and k > 0 for k in (p, o, h, l, t)) or pd.Timestamp(t, unit="s", tz="America/New_York").tz_localize(None).normalize() != end: continue
+                out.setdefault(s, (end, o, h, l, p, v or 0))
+        say(f"Yahoo 只有 {n}/{len(syms)} 檔有 {end:%Y-%m-%d} 收盤價，TradingView 有 {sum(s in out for s in syms)} 檔")
+    except Exception as e: say("美股收盤行情失敗", str(e)[:120])  # noqa: BLE001
+    return out
+
+
 def index_close(S):
     """加權指數最後幾天以證交所公布的收盤為準"""
     f = S.get("^TWII")
@@ -184,10 +201,11 @@ def update(mk, syms, off=None):
             b = b[b["Close"] > 0] if not (b["Close"].iloc[-1] > 0) and len(b) > 1 else b; j = a.index.intersection(b.index[b["Close"] > 0])
             x, y = a.loc[j, ["Close", "Adj Close"]].to_numpy(), b.loc[j, ["Close", "Adj Close"]].to_numpy()
             if not len(j) or np.nanmax(np.abs(x / y - 1)) > 5e-4: redo.append(s); continue   # 除權息或分割，歷史價格會整段改變
-            S[s] = pd.concat([a[a.index < b.index[0]], b])
+            S[s] = pd.concat([a[a.index < b.index[0]], b, a[a.index > b.index[-1]]])   # Yahoo 有時把已收盤的最後一天清空，手上有的就留著
         if redo: say(f"{len(redo)} 檔還原價有變動，重抓歷史"); new += redo
     if new: S.update(fetch(new, START))
     if mk == "tw": patch(S, off or official()); index_close(S)
+    else: patch(S, us_close(S, syms))
     d, cov = tidy(S, mk, syms); save(mk)
     say(mk, f"最後交易日 {d:%Y-%m-%d}，涵蓋 {cov:.1%}，{time.time() - t0:.0f} 秒"); return d, cov
 
