@@ -46,7 +46,7 @@ function flows(c,f,mat,set,dc){const m=12/f,e=mat.getUTCDate(),L=[];let k=0,d=ma
 const pv=(b,f,y)=>b.F.reduce((s,[,v],i)=>s+v/(1+y/f)**(i+b.w),0);
 function yld(b,f,t){let l=-.9,h=5;if(pv(b,f,l)<t)return null;for(let i=0;i<200;i++){const m=(l+h)/2;pv(b,f,m)>t?l=m:h=m}return(l+h)/2}
 function risk(b,f,y){const P0=pv(b,f,y),h=1e-4,u=pv(b,f,y+h),d=pv(b,f,y-h),md=(d-u)/(2*P0*h);return{md,mac:md*(1+y/f),cx:(d+u-2*P0)/(P0*h*h)}}
-window.EA_calc={flows,pv,yld,risk,pd,am};
+window.EA_plot=plot;window.EA_calc={flows,pv,yld,risk,pd,am};
 const FQ=[[2,'半年'],[1,'一年'],[4,'一季'],[12,'每月']],bd=Object.assign({c:5,f:2,m:iso(am(D0(),120)),s:'',by:'p',p:98,y:5.26,fee:0,a:100000,dc:'30'},LS.g('ea:bond',{}));
 window.EA_bond=el=>{
   const form=()=>`${fld('c','票面利率（%）',bd.c)}<p class="lb0">多久付息一次</p>${sg('f',FQ,bd.f)}${fld('m','到期日',bd.m,'type="date"')}${fld('s','交割日（空白為今天）',bd.s,'type="date"')}<p class="lb0">已知哪一個</p>${sg('by',[['p','價格'],['y','殖利率']],bd.by)}${bd.by==='p'?fld('p','價格（每 100 元面額，不含前手息）',bd.p):fld('y','到期殖利率（%）',bd.y)}${fld('fee','手續費（每 100 元面額）',bd.fee)}${fld('a','面額',bd.a)}<p class="lb0">計息天數</p>${sg('dc',[['30','30/360'],['act','實際天數']],bd.dc)}<p class="hint">美元公司債多用 30/360，美國公債用實際天數。你填的數字只存在這個瀏覽器。</p>`;

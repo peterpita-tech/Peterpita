@@ -44,11 +44,14 @@ def main():
     try: man = json.loads((ROOT / "pipeline/macro/config/manual_indicators.json").read_text(encoding="utf-8"))
     except (OSError, ValueError): man = {}
     man = autofill.merge(man, autofill.collect(yh, err))
+    try: q = json.loads((NEWS / "board.json").read_text(encoding="utf-8"))["tw"]; man["ndc_signal"] = {"value": q["s"][-1][1], "asof": q["up"] + "-01", "note": "國發會景氣指標開放資料"}
+    except Exception: pass  # noqa: BLE001  還沒有資料時用手動數字
     rows = [{"symbol": s, **META[s], **screener.metrics(h)} for s, h in yh.items() if len(h["close"]) >= 30]
     ind = indicators.build(indicators.Ctx(yh, fred, man)); ind.append(indicators.breadth_row(rows)); by = {r["symbol"]: r for r in rows}; now = datetime.now(TPE)
+    wk = lambda h, s: (lambda c, n: float(f"{(c[-1] / c[-1 - n] - 1) * 100:.6g}") if len(c) > n else None)([x for x in h["close"] if x], 7 if s == "BTC-USD" else 5)
     rnd = lambda v: None if v is None else float(f"{v:.6g}")
     put(NEWS / "ns.json", {"generated_at_tpe": now.strftime("%Y-%m-%d %H:%M"), "groups": indicators.GROUPS,
-        "overview": [{"symbol": s, "name": by[s]["name"], "last": rnd(by[s]["last"]), "chg1d": rnd(by[s]["chg1d"]), "spark": [rnd(x) for x in by[s]["spark"]]} for s in OVERVIEW if s in by],
+        "overview": [{"symbol": s, "name": by[s]["name"], "last": rnd(by[s]["last"]), "chg1d": rnd(by[s]["chg1d"]), "chg1w": wk(yh[s], s), "spark": [rnd(x) for x in by[s]["spark"]]} for s in OVERVIEW if s in by],
         "indicators": [{**{k: r[k] for k in ("key", "label", "display", "asof", "level", "status")}, "grp": r["group"], "value": r["value"], "threshold": re.sub(r"（[^）]*(布局|停利|加碼|減碼|配置)[^）]*）", "", r["threshold"] or ""), "source": r["source"], "spark": [rnd(x) for x in r["spark"]]} for r in ind],
         "news": [{k: n.get(k) for k in ("title", "link", "time", "source", "lang", "cats")} for n in items if n.get("cats") and str(n.get("link") or "").startswith("http")]})
     # FRED：核心序列每次更新，擴充序列一天一次

@@ -31,6 +31,11 @@ jobs:
         continue-on-error: true
         env: { FRED_API_KEY: "${{ secrets.FRED_API_KEY }}" }
         run: python pipeline/news.py
+      - name: 總經儀表板資料
+        continue-on-error: true
+        timeout-minutes: 8
+        env: { FRED_API_KEY: "${{ secrets.FRED_API_KEY }}" }
+        run: python pipeline/board.py
       - name: 重大訊息
         id: m
         continue-on-error: true
