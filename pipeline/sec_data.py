@@ -90,9 +90,8 @@ def _avail(y, q):
     return _q_end(y, q) + pd.Timedelta(days=90 if q == 4 else 45)
 
 
-def fundamentals(start_year=2018):
-    """回傳 dict 寬表(索引 = 可用日期,欄 = 股票代號):
-    roe(近四季淨利 ÷ 權益,%)、op_growth(單季營業利益年增率,%)、eps_ttm、rev_q(單季營收)、rev_yoy(%)。"""
+def _table(start_year):
+    """每家公司每一季一列（cik、y、q、各欄、avail 可用日期）"""
     sec = SEC()
     today = pd.Timestamp.today()
     quarters = [(y, q) for y in range(start_year, today.year + 1) for q in (1, 2, 3, 4) if _q_end(y, q) < today]
@@ -128,6 +127,20 @@ def fundamentals(start_year=2018):
     f = pd.DataFrame(rows).sort_values(["cik", "y", "q"])
     f["qidx"] = f["y"] * 4 + f["q"]
     f["avail"] = [_avail(y, q) for y, q in zip(f["y"], f["q"])]
+    return f, sec, len(quarters)
+
+
+def panel(start_year=2018):
+    """每檔股票每一季的營收與淨利：s、y、q、avail、rev、ni。強勢股儀表板用（pipeline/us_fund.py）"""
+    f, sec, _ = _table(start_year); m = sec.tickers()
+    t = pd.DataFrame([(c, s) for c, L in m.items() for s in L], columns=["cik", "s"])
+    return f.loc[f[["rev", "ni"]].notna().any(axis=1), ["cik", "y", "q", "avail", "rev", "ni"]].merge(t, on="cik").drop(columns="cik")
+
+
+def fundamentals(start_year=2018):
+    """回傳 dict 寬表(索引 = 可用日期,欄 = 股票代號):
+    roe(近四季淨利 ÷ 權益,%)、op_growth(單季營業利益年增率,%)、eps_ttm、rev_q(單季營收)、rev_yoy(%)。"""
+    f, sec, n = _table(start_year)
     g = f.groupby("cik")
     consecutive4 = (f["qidx"] - g["qidx"].shift(3)) == 3
     for col, name in (("ni", "ni_ttm"), ("eps", "eps_ttm")):
@@ -148,5 +161,5 @@ def fundamentals(start_year=2018):
             for tk in cik2tk.get(int(cik), []):
                 cols[tk] = w[cik]
         out[col] = pd.DataFrame(cols).sort_index()
-    print(f"[sec] 完成:{f['cik'].nunique()} 家公司、{len(quarters)} 季,共 {sec.calls} 次請求", flush=True)
+    print(f"[sec] 完成:{f['cik'].nunique()} 家公司、{n} 季,共 {sec.calls} 次請求", flush=True)
     return out
