@@ -150,3 +150,45 @@ def fundamentals(start_year=2018):
         out[col] = pd.DataFrame(cols).sort_index()
     print(f"[sec] 完成:{f['cik'].nunique()} 家公司、{len(quarters)} 季,共 {sec.calls} 次請求", flush=True)
     return out
+
+
+# ---------------------------------------------------------------- 每季營收與淨利（美股強勢股儀表板用）
+REV = FLOWS["rev"] + ["RevenueFromContractWithCustomerIncludingAssessedTax", "RevenuesNetOfInterestExpense"]
+NI = ["NetIncomeLoss", "ProfitLoss"]
+
+
+def panel(start_year=2017):
+    """每檔股票每一季一列：s 代號、i 季序（年×4＋季）、end 季底、avail 可以使用的日期、rev 營收、ni 淨利。
+
+    和 fundamentals() 不同的地方：用公司實際的季底日期，會計年度不是十二月結束的公司也補得出第四季
+    （全年減前三季）；可用日期是季底加 45 天，年報那一季加 90 天。
+    """
+    sec = SEC(); today = pd.Timestamp.today().normalize(); Q, A = {}, {}      # {(欄, cik, 季序): (數字, 季底)}
+
+    def rows(concept, period, final):
+        p = CACHE / f"E_{concept}_{period}.json"
+        if p.exists(): return json.loads(p.read_text())
+        d = sec.get(f"{API}/{concept}/USD/{period}.json"); out = [[int(r["cik"]), r["val"], r["end"]] for r in (d or {}).get("data", [])]
+        if final: p.parent.mkdir(parents=True, exist_ok=True); p.write_text(json.dumps(out))
+        return out
+
+    for y in range(start_year, today.year + 1):
+        for f, L in (("rev", REV), ("ni", NI)):
+            for c in L:
+                for q in (1, 2, 3, 4):
+                    e = _q_end(y, q)
+                    if e >= today: continue
+                    for cik, v, end in rows(c, f"CY{y}Q{q}", e + pd.Timedelta(days=200) < today): Q.setdefault((f, cik, y * 4 + q), (v, end))
+                for cik, v, end in rows(c, f"CY{y}", _q_end(y, 4) + pd.Timedelta(days=300) < today):
+                    m = pd.Timestamp(end) - pd.Timedelta(days=45); A.setdefault((f, cik, m.year * 4 + m.quarter), (v, end))
+        print(f"[sec] {y} 年，累計 {sec.calls} 次請求", flush=True)
+    late = {}
+    for (f, cik, i), (v, end) in A.items():                        # 年報那一季 = 全年 − 前三季
+        late[cik, i] = end; p = [Q.get((f, cik, i - k)) for k in (1, 2, 3)]
+        if (f, cik, i) not in Q and all(p): Q[f, cik, i] = (v - sum(x[0] for x in p), end)
+    D = {}
+    for (f, cik, i), (v, end) in Q.items(): D.setdefault((cik, i), {"end": end})[f] = v
+    m = sec.tickers(); t = pd.DataFrame([(s, i, x["end"], x.get("rev"), x.get("ni"), (cik, i) in late) for (cik, i), x in D.items() for s in m.get(cik, [])], columns=["s", "i", "end", "rev", "ni", "fy"])
+    t["end"] = pd.to_datetime(t["end"]); t["avail"] = t["end"] + pd.to_timedelta(np.where(t["fy"], 90, 45), unit="D")
+    print(f"[sec] 每季營收與淨利 {t.s.nunique()} 檔、{len(t)} 列，共 {sec.calls} 次請求", flush=True)
+    return t.sort_values(["s", "i"]).reset_index(drop=True)
