@@ -3,7 +3,7 @@
     python atlas/build.py --dst _site           完整組站
     python atlas/build.py --dst _site --news    只換新聞、指標與公告（每小時）
 
-供應鏈輪動在 rot.py，行事曆在 cal.py，本益比河流圖在 val.py，強勢股儀表板在 win.py，大盤策略在 mkt.py，選股實際紀錄在 track.py；昨晚美股對台股的統計是固定檔 lead.json，做法寫在 README。
+供應鏈輪動在 rot.py，行事曆在 cal.py，本益比河流圖在 val.py，強勢股儀表板在 win.py 與 win_us.py（美股），大盤策略在 mkt.py，選股實際紀錄在 track.py；昨晚美股對台股的統計是固定檔 lead.json，做法寫在 README。
 
 輸入（路徑可用環境變數改）：共用股價 pipeline/.state、out/（籌碼、型態、策略、甘乃準）、stock/data（基本面）、news_out/（新聞、指標、公告）。
 1. 檔數不足，或日期比網站上的還舊，就直接失敗、不發布，網站維持前一版。
@@ -25,6 +25,7 @@ import track  # noqa: E402
 import val  # noqa: E402
 import ig  # noqa: E402
 import win  # noqa: E402
+import win_us  # noqa: E402
 from common import NEWS, OUT, ROOT, SITE, STOCK, num, repair  # noqa: E402
 
 BAN = {"targets", "rec", "recKey", "group", "ratings", "fairLo", "fairHi", "pos", "tgt", "upside", "buyPct", "actions", "products", "signal_action"}
@@ -257,6 +258,12 @@ def main():
     try: p, w, hot = win.build(D, rows, files, X, PE, OUT, dump, SITE, M["fx"]); meta["parts"].update(p); warn += w
     except Exception as e:  # noqa: BLE001
         traceback.print_exc(); warn.append(f"強勢股儀表板沿用上一版（{type(e).__name__}）"); [shutil.rmtree(D / k, ignore_errors=True) for k in ("wd", "wg")]; meta["parts"].update(win.keep_old(D, SITE))
+    hotu = None
+    try: p, w, hotu = win_us.build(D, rows, files, X, OUT, dump, SITE); meta["parts"].update(p); warn += w
+    except (Exception, SystemExit) as e:  # noqa: BLE001
+        traceback.print_exc(); warn.append(f"美股強勢股儀表板沿用上一版（{type(e).__name__}）"); [shutil.rmtree(D / k, ignore_errors=True) for k in ("uwd", "uwg")]
+        try: meta["parts"].update(win_us.keep_old(D, SITE))
+        except Exception: traceback.print_exc()  # noqa: BLE001  第一次發布時還沒有
     try: old = requests.get(SITE + "/data/mkt.json", timeout=20).json()
     except Exception: old = None  # noqa: BLE001  第一次發布時還沒有
     try: z, w = mkt.build(P, D / "fred", old); dump(D / "mkt.json", z); warn += w; meta["parts"]["mkt"] = {"date": min(z["d"].values()), "n": len(z["ev"])}
@@ -270,6 +277,12 @@ def main():
     except Exception as e:  # noqa: BLE001
         traceback.print_exc(); warn.append(f"選股實際紀錄沿用上一版（{type(e).__name__}）")
         try: dump(D / "track.json", requests.get(SITE + "/data/track.json", timeout=20).json())
+        except Exception: pass  # noqa: BLE001  第一次發布時還沒有
+
+    try: z, w = track.build(ROOT / "tracklog", X["us"], {r["s"]: r for r in rows if not r["k"]}, hotu, meta["parts"], [], mk="us"); dump(D / "track_us.json", z); warn += w; meta["parts"]["track_us"] = {"date": z["up"], "n": z["days"]}
+    except Exception as e:  # noqa: BLE001
+        traceback.print_exc(); warn.append(f"美股選股紀錄沿用上一版（{type(e).__name__}）")
+        try: dump(D / "track_us.json", requests.get(SITE + "/data/track_us.json", timeout=20).json())
         except Exception: pass  # noqa: BLE001  第一次發布時還沒有
 
     # ---- 隱含成長率：每檔把 g 代回去還原不了股價的不列；算不出來就沿用網站上一版

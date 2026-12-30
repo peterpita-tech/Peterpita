@@ -46,7 +46,7 @@ jobs:
         run: |
           case "${{ github.event_name }}" in
             push) # 只改網頁或筆記時直接組站，兩三分鐘就能上線
-              if git diff --name-only HEAD^ HEAD | grep -qE '^pipeline/(px|chips|patterns|candles|strat|vcp|backtest|free_data|sec_data|gann|common|inst)|^\.github/'; then M=all; else M=build; fi ;;
+              if git diff --name-only HEAD^ HEAD | grep -qE '^pipeline/(px|chips|patterns|candles|strat|vcp|backtest|free_data|sec_data|gann|common|inst|us_fund)|^\.github/'; then M=all; else M=build; fi ;;
             schedule) M=auto ;;
           esac
           [ -n "$ADD" ] && M=build
@@ -151,6 +151,11 @@ jobs:
         continue-on-error: true
         timeout-minutes: 40
         run: python pipeline/strat_$MK.py
+      - name: 美股季報與空單
+        if: matrix.mk == 'us'
+        continue-on-error: true
+        timeout-minutes: 20
+        run: python pipeline/us_fund.py
       # 法人約 16 點、融資券約 21 點公布；還沒公布時留到下一輪（due.py 會再觸發 inst）
       - name: 法人、融資券與月營收
         if: matrix.mk == 'tw' || matrix.mk == 'inst'

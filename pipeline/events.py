@@ -12,20 +12,20 @@ LIMIT = 0.095                         # 開盤就漲停視為買不到
 JUMP = 0.15                           # 台股一天最多漲跌 10%，還原價超過這個幅度就是減資或除權沒有還原，不能用
 
 
-def outcome(o, c, e, h, prev=None):
-    """o、c：一檔股票的還原開盤與收盤（ndarray）；e：買進那天的位置。回傳 (報酬, 途中收盤最深)，買不到回 None"""
+def outcome(o, c, e, h, prev=None, net=None, limit=None):
+    """o、c：一檔股票的還原開盤與收盤（ndarray）；e：買進那天的位置。回傳 (報酬, 途中收盤最深)，買不到回 None。net、limit 不給就用台股的"""
     if e >= len(o) or not np.isfinite(o[e]) or o[e] <= 0: return None
     p = c[e - 1] if prev is None and e else prev
-    if p and np.isfinite(p) and o[e] / p - 1 >= LIMIT: return None
+    if p and np.isfinite(p) and o[e] / p - 1 >= (LIMIT if limit is None else limit): return None
     w = c[e:e + h]; w = w[np.isfinite(w)]     # 途中下市或停牌時，用最後一個收盤價
     if not len(w): return None
-    return w[-1] / o[e] * NET - 1, min(0.0, w.min() / o[e] - 1)
+    return w[-1] / o[e] * (NET if net is None else net) - 1, min(0.0, w.min() / o[e] - 1)
 
 
-def broken(c, e, h):
+def broken(c, e, h, jump=None):
     """持有期間（含買進前一天）的收盤價有沒有不可能的跳動"""
     w = c[max(e - 1, 0):e + h]; w = w[np.isfinite(w)]
-    return len(w) > 1 and np.abs(w[1:] / w[:-1] - 1).max() > JUMP
+    return len(w) > 1 and np.abs(w[1:] / w[:-1] - 1).max() > (JUMP if jump is None else jump)
 
 
 def summary(R):
