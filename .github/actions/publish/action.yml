@@ -42,7 +42,9 @@ runs:
       shell: bash
       run: |
         mv out/tw/* out/us/* out/ && cp out/tw_names.json pipeline/.state/
+        bash atlas/track.sh pull || echo "::warning::讀不到選股紀錄，這一次不更新"
         python atlas/build.py --dst _site
+        bash atlas/track.sh push || echo "::warning::選股紀錄沒有存進 track 分支，下一次組站會重新記錄"
     - if: inputs.mode == 'full'
       uses: actions/cache/save@v4
       with: { path: _site, key: "site-${{ github.run_id }}-${{ github.run_attempt }}" }

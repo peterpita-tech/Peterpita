@@ -3,7 +3,7 @@
 總分 100 ＝ 基本面 60 ＋ 技術面 20 ＋ 籌碼面 20，門檻是自訂的（判讀），寫在 src/win.json 的 how。
 兩個版本：含市場預估（預設；查不到預估的公司，基本面打五折）與只用公開財報（回測用這一版）。
 位階 ＝（股價 ÷ 今年預估 EPS − 過去 60 個月的平均）÷ 標準差。過去的市場預估沒有公開資料，用前一年與當年的實際 EPS 加權代替。
-每月第一個 16 日以後的交易日收盤選出前 5 檔，選股名單與每月分數沿用網站上一版，只往後加。
+每月第一個 16 日以後的交易日收盤選出前 10 檔，選股名單與每月分數沿用網站上一版，只往後加。
 
 輸入：共用股價、OUT_DIR 的 inst.parquet／mgn.json／rev_add.json（pipeline/inst.py）、pipeline/rev_tw.parquet、個股檔。
 輸出：win.json（總表與族群）、win_i.json（個股頁小卡）、win_h.json（每月分數）、win_r.json（規則與回測，固定檔）、wd/ 個股走勢、wg/ 族群走勢。
@@ -20,6 +20,7 @@ HERE = Path(__file__).resolve().parent
 PIPE = HERE.parent / "pipeline"
 F3, T4, C3 = ["營收成長", "獲利成長", "預估上修"], ["站上季線", "站上年線", "均線多頭", "離高點"], ["外資買超", "投信買超", "券資比"]
 FULL = [20, 20, 20, 5, 4, 4, 7, 8, 6, 6]
+TOP = 10                                      # 每月名單檔數；2026 年 12 月以前是前 5 檔，舊名單照原樣保留
 CAP = .5                                      # 沒有市場預估的公司，基本面最高 30 分
 W0, GROW, WEND = .2, 1.15, 8                  # 歷史預估的代替：年初八成看前一年乘 1.15，八月以後全看當年
 LV = ["便宜", "偏低", "合理", "偏高", "昂貴"]
@@ -206,7 +207,7 @@ def build(D, rows, files, X, PE, OUT, dump, site, fx_):
     while q <= pd.Period(T, "M"):
         d = day(q); q += 1
         if d is None: break
-        xd = feat(d); pd_, _ = parts(xd); y = xd[xd.amt >= 2e7].assign(s=pd_.sum(axis=1)).sort_values(["s", "hi"], ascending=False).index[:5]; ml[-1] = settle(ml[-1], d); ml.append([f"{d:%Y-%m-%d}", "", [[c, R[c]["n"], int(pd_.loc[c].sum()), 0] for c in y], 0, 0])
+        xd = feat(d); pd_, _ = parts(xd); y = xd[xd.amt >= 2e7].assign(s=pd_.sum(axis=1)).sort_values(["s", "hi"], ascending=False).index[:TOP]; ml[-1] = settle(ml[-1], d); ml.append([f"{d:%Y-%m-%d}", "", [[c, R[c]["n"], int(pd_.loc[c].sum()), 0] for c in y], 0, 0])
         if f"{d:%Y-%m-%d}" not in hs:
             hs = [*hs, f"{d:%Y-%m-%d}"][-13:]; sh = {c: ([None] * (len(hs) - 1) + (sh.get(c) or []))[-(len(hs) - 1):] + [[int(pd_.loc[c][k].sum()) for k in (F3, T4, C3)] if c in pd_.index else None] for c in {*sh, *keep}}
     ml[-1] = settle(ml[-1], T); ml = ml[-13:]; hs_n = len(hs); sh = {c: v for c, v in sh.items() if c in s.index and len(v) == hs_n}

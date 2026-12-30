@@ -3,7 +3,7 @@
     python atlas/build.py --dst _site           完整組站
     python atlas/build.py --dst _site --news    只換新聞、指標與公告（每小時）
 
-供應鏈輪動在 rot.py，行事曆在 cal.py，本益比河流圖在 val.py，強勢股儀表板在 win.py，大盤策略在 mkt.py；昨晚美股對台股的統計是固定檔 lead.json，做法寫在 README。
+供應鏈輪動在 rot.py，行事曆在 cal.py，本益比河流圖在 val.py，強勢股儀表板在 win.py，大盤策略在 mkt.py，選股實際紀錄在 track.py；昨晚美股對台股的統計是固定檔 lead.json，做法寫在 README。
 
 輸入（路徑可用環境變數改）：共用股價 pipeline/.state、out/（籌碼、型態、策略、甘乃準）、stock/data（基本面）、news_out/（新聞、指標、公告）。
 1. 檔數不足，或日期比網站上的還舊，就直接失敗、不發布，網站維持前一版。
@@ -21,6 +21,7 @@ import cal  # noqa: E402
 import chain  # noqa: E402
 import mkt  # noqa: E402
 import rot  # noqa: E402
+import track  # noqa: E402
 import val  # noqa: E402
 import ig  # noqa: E402
 import win  # noqa: E402
@@ -166,7 +167,7 @@ def main():
             eq = [round(x[1], 3) for x in s.get("equity") or []]; flat = len(set(eq)) < 3; pk = s.get("picks") or []; empty += not pk
             for p in pk: member[mk][p["code"]] |= 1 << i
             L.append({"id": s["id"], "name": zh(s["name"]), "reb": zh(s["rebalance"]), "rules": [zh(x) for x in s["rules"]], "st": None if flat else s["stats"], "sig": s.get("signalDate"), "ml": s.get("metricLabel") or "", "d": [x[0] for x in s.get("equity") or []], "eq": None if flat else eq,
-                      "bm": [round(x[1], 3) for x in s.get("bench") or []], "pk": [[p["code"], p["metric"]] for p in pk], "wt": [[p["code"], p["metric"], p.get("extra")] for p in (s.get("watch") or {}).get("picks") or []], "wl": (s.get("watch") or {}).get("metricLabel"), "nt": s.get("note")})
+                      "bm": [round(x[1], 3) for x in s.get("bench") or []], "pk": [[p["code"], p["metric"]] for p in pk], "wt": [[p["code"], p["metric"], p.get("extra")] for p in (s.get("watch") or {}).get("picks") or []], "wl": (s.get("watch") or {}).get("metricLabel"), "nt": s.get("note"), **({"ps": s["pickStats"]} if s.get("pickStats") else {})})
         meta["parts"]["strat_" + mk] = {"date": z["dataDate"], "n": len(L), "empty": empty}
         if empty >= 4: warn.append(f"{'台股' if mk == 'tw' else '美股'}策略有 {empty} 個沒有符合條件的股票")
     dump(D / "strat.json", strat)
@@ -252,7 +253,8 @@ def main():
     z, w = val.build(VR, load(HERE / "src/ind.json"), PE, X["tw"]["^TWII"]["Close"].dropna(), spx, fwd, old); warn += w; dump(D / "pe.json", z); meta["parts"]["val"] = {"date": z["up"], "n": sum("v" in d for _, d in files.values())}
 
     # ---- 強勢股儀表板與大盤策略：算不出來就沿用網站上一版，不影響其他頁面
-    try: p, w, n = win.build(D, rows, files, X, PE, OUT, dump, SITE, M["fx"]); meta["parts"].update(p); warn += w
+    hot = None
+    try: p, w, hot = win.build(D, rows, files, X, PE, OUT, dump, SITE, M["fx"]); meta["parts"].update(p); warn += w
     except Exception as e:  # noqa: BLE001
         traceback.print_exc(); warn.append(f"強勢股儀表板沿用上一版（{type(e).__name__}）"); [shutil.rmtree(D / k, ignore_errors=True) for k in ("wd", "wg")]; meta["parts"].update(win.keep_old(D, SITE))
     try: old = requests.get(SITE + "/data/mkt.json", timeout=20).json()
@@ -262,6 +264,13 @@ def main():
         traceback.print_exc(); warn.append(f"大盤策略沿用上一版（{type(e).__name__}）")
         if not old: raise
         dump(D / "mkt.json", old)
+
+    # ---- 選股實際紀錄：當天名單只往後加，讀不到舊紀錄時沿用網站上一版，不會重新開始
+    try: z, w = track.build(ROOT / "tracklog", X["tw"], {r["c"]: r for r in rows if r["k"]}, hot, meta["parts"], strat["tw"]); dump(D / "track.json", z); warn += w; meta["parts"]["track"] = {"date": z["up"], "n": z["days"]}
+    except Exception as e:  # noqa: BLE001
+        traceback.print_exc(); warn.append(f"選股實際紀錄沿用上一版（{type(e).__name__}）")
+        try: dump(D / "track.json", requests.get(SITE + "/data/track.json", timeout=20).json())
+        except Exception: pass  # noqa: BLE001  第一次發布時還沒有
 
     # ---- 隱含成長率：每檔把 g 代回去還原不了股價的不列；算不出來就沿用網站上一版
     try:

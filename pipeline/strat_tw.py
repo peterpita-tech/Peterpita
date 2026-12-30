@@ -17,12 +17,14 @@ import numpy as np
 import pandas as pd
 
 import backtest as bt
+import events as ev
 import free_data as fd
 import vcp as V
 from common import dump
 
 FEE, TAX = 0.001425, 0.003
 START = "2019-01-01"          # 回測起點(之前的資料當指標暖身)
+TRACK = ("surprise", "revhigh", "vcp")   # 有實際紀錄的策略，另外算每一檔選出後的漲跌（events.py）
 
 
 # ---------------------------------------------------------------- data
@@ -31,7 +33,7 @@ class Data:
         uni = fd.get_universe()
         self.names = {u["code"]: u["name"] for u in uni}
         P = fd.prices({u["code"]: u["code"] + (".TW" if u["mkt"] == "上市" else ".TWO") for u in uni} | {"0050": "0050.TW"}, "tw")
-        self.bench = P["adj"].get("0050")
+        self.bench, self.bench_open = P["adj"].get("0050"), P["open"].get("0050")
         cols = [c for c in P["adj"].columns if c in self.names]
         self.close, self.adj, self.adj_open, self.high, self.low = (P[k][cols] for k in ("close", "adj", "open", "high", "low"))
         self.volume = P["volume"][cols]
@@ -235,6 +237,9 @@ def run_one(D, spec):
         "equity": series_points(eq), "bench": series_points(bench / bench.iloc[0]) if len(bench) else [],
         "signalDate": pd.Timestamp(when).strftime("%Y-%m-%d"), "metricLabel": label, "picks": picks, "note": kw.get("note"),
     }
+    if spec["id"] in TRACK and D.bench is not None:
+        try: out["pickStats"] = ev.history(position, None if isinstance(rule, str) else bt.rebalance_dates(D.adj.index, rule), D.adj_open, D.adj, D.bench_open, D.bench, START)
+        except Exception: traceback.print_exc()  # noqa: BLE001  這張表算不出來時，其他結果照常
     if watch:
         w = watch[0]
         _, wlabel, wpicks = latest_picks(D, w["frame"], w["metric"], w["extra"])
