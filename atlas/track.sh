@@ -1,7 +1,7 @@
 #!/bin/bash
 # 選股紀錄存在 track 分支：pull 讀下來，push 只准往後加。舊內容有任何不同就拒絕寫入。
 set -euo pipefail
-cd "$(dirname "$0")/.."; F="picks.jsonl results.jsonl picks_us.jsonl results_us.jsonl"
+cd "$(dirname "$0")/.."; F="picks.jsonl results.jsonl picks_us.jsonl results_us.jsonl fwd.jsonl"
 if [ "$1" = pull ]; then
   # 分支裡還沒有的檔案，從空的開始
   rm -rf tracklog; git fetch -q --depth=1 origin track; mkdir tracklog; for f in $F; do git show "FETCH_HEAD:$f" > "tracklog/$f" 2>/dev/null || : > "tracklog/$f"; done; wc -l tracklog/*; exit 0

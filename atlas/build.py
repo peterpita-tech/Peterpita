@@ -21,6 +21,7 @@ import cal  # noqa: E402
 import chain  # noqa: E402
 import mkt  # noqa: E402
 import rot  # noqa: E402
+import rv  # noqa: E402
 import track  # noqa: E402
 import val  # noqa: E402
 import ig  # noqa: E402
@@ -93,7 +94,8 @@ def news_part(D, meta):
     if (NEWS / "ns.json").exists(): shutil.copy(NEWS / "ns.json", D / "ns.json"); n = load(D / "ns.json"); meta["parts"]["news"] = {"date": n["generated_at_tpe"][:10], "time": n["generated_at_tpe"], "n": len(n["news"])}
     if (NEWS / "fred/i.json").exists():
         shutil.rmtree(D / "fred", ignore_errors=True); shutil.copytree(NEWS / "fred", D / "fred"); z = load(D / "fred/i.json"); meta["parts"]["fred"] = {"date": z["up"][:10], "n": len(z["s"])}
-    if (NEWS / "board.json").exists(): b = load(NEWS / "board.json"); dump(D / "board.json", {k: v for k, v in b.items() if k not in ("t", "ver")}); meta["parts"]["board"] = {"date": max((b[k]["up"] for k in ("ff", "mv", "cal") if k in b), default=""), "n": sum(k in b for k in ("cot", "ff", "tw", "ct", "cal", "mv"))}
+    shutil.copy(HERE / "src/cot.json", D / "cot.json")
+    if (NEWS / "board.json").exists(): b = load(NEWS / "board.json"); dump(D / "board.json", {k: v for k, v in b.items() if k != "ver"}); meta["parts"]["board"] = {"date": max((b[k]["up"] for k in ("ff", "mv", "cal") if k in b), default=""), "n": sum(k in b for k in ("cot", "ff", "tw", "ct", "cal", "mv"))}
     if (NEWS / "mops_raw.json").exists():
         z = load(NEWS / "mops_raw.json"); by, L = defaultdict(list), []
         for r in z["rows"]: by[r["date"]].append(r.get("desc") or ""); L.append([r["date"], (r.get("time") or "")[:5], r["code"], r["name"], r["subject"], r.get("clause") or "", len(by[r["date"]]) - 1])
@@ -175,11 +177,13 @@ def main():
     dump(D / "strat.json", strat)
 
     # ---- 個股
-    ix = load(STOCK / "index.json"); rows, files, bad, fx = [], {}, [], []; PE, PB, ends = val.panel(OUT); VR, EVX = [], {}
+    I0 = load(HERE / "src/industry.json"); ix = load(STOCK / "index.json"); rows, files, bad, fx = [], {}, [], []; PE, PB, ends = val.panel(OUT); VR, EVX = [], {}
     for t in ix["tickers"]:
         s = t["symbol"]; mk = "tw" if t["mkt"] == "台股" else "us"; c = CP[mk].get(s); f = X[mk].get(s); p = STOCK / t["file"]
         if c is None or f is None or not p.exists(): bad.append(s); continue
-        j = repair(load(p)); use = [num(c["raw"], 4), c["chg" if mk == "tw" else "rch"], c["d"]]; q = reprice(j.get("quote") or {}, c["raw"]); EVX[s] = q.get("evEbitda"); files[s] = (t["file"], stock_file(j, use, q, c, f, PT.get(j["code"]) if mk == "tw" else None))
+        j = repair(load(p))
+        if not (j.get("profile") or {}).get("industry") and s in I0["s"]: j["profile"] = {**(j.get("profile") or {}), "industry": I0["n"][I0["s"][s]]}   # 來源偶爾抓不到產業，用固定表補
+        use = [num(c["raw"], 4), c["chg" if mk == "tw" else "rch"], c["d"]]; q = reprice(j.get("quote") or {}, c["raw"]); EVX[s] = q.get("evEbitda"); files[s] = (t["file"], stock_file(j, use, q, c, f, PT.get(j["code"]) if mk == "tw" else None))
         if mk == "tw" and j.get("usd"): fx.append(j["usd"])
         v = val.stock(j, mk, f, PE.get(j["code"]), PB.get(j["code"]), ends); a = use[0]; ps = q.get("ps"); ev = q.get("evEbitda")
         if not v and val.FWD != "tradingview": files[s][1]["fy"] = None
@@ -253,6 +257,13 @@ def main():
     try: n = load(D / "ns.json"); spx = [meta["parts"]["us"]["date"], round(next(o["last"] for o in n["overview"] if o["symbol"] == "^GSPC"), 1)]; fwd = next(([x["value"], x["asof"]] for x in n["indicators"] if x["key"] == "spx_pe" and x["value"]), None)
     except Exception: spx = fwd = None  # noqa: BLE001  沒有指數時用月平均
     z, w = val.build(VR, load(HERE / "src/ind.json"), PE, X["tw"]["^TWII"]["Close"].dropna(), spx, fwd, old); warn += w; dump(D / "pe.json", z); meta["parts"]["val"] = {"date": z["up"], "n": sum("v" in d for _, d in files.values())}
+
+    # ---- 相對估值：近五年的本益比，和自己、和同業比；市場預估另外記一份流水帳
+    try:
+        n = rv.build(D, rows, files, inds, dump); meta["parts"]["rv"] = {"date": meta["parts"]["tw"]["date"], "n": n}; shutil.copy(HERE / "src/rv.json", D / "rv.json")
+    except Exception as e: traceback.print_exc(); warn.append(f"相對估值沒有更新（{type(e).__name__}）")  # noqa: BLE001
+    try: print("[rv] 市場預估流水帳", rv.fwd(ROOT / "tracklog", files, dt.date.today().isoformat()), "天")
+    except Exception as e: traceback.print_exc(); warn.append(f"市場預估沒有記到（{type(e).__name__}）")  # noqa: BLE001
 
     # ---- 強勢股儀表板與大盤策略：算不出來就沿用網站上一版，不影響其他頁面
     hot = None

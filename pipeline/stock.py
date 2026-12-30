@@ -704,10 +704,14 @@ def fetch_one(sym, name):
     px = history(sym)
     if len(px) < 30:
         raise RuntimeError("價量資料不足")
-    try:
-        info = t.info or {}
-    except Exception:  # noqa: BLE001
-        info = {}
+    info = {}
+    for k in range(3):   # 基本資料偶爾會抓空，產業、ROE 都在裡面；重試後還是空的就算失敗，留給補抓或沿用上一版
+        try: info = (t if k == 0 else yf.Ticker(sym)).info or {}
+        except Exception: info = {}  # noqa: BLE001
+        if info.get("symbol") or info.get("quoteType"): break
+        time.sleep(3 + 5 * k)
+    if not (info.get("symbol") or info.get("quoteType")) and (Path(os.environ.get("PREV_DIR") or OUT) / file_name(sym)).exists():
+        raise RuntimeError("沒有基本資料")
     ccy, fin_ccy = info.get("currency") or "", info.get("financialCurrency") or info.get("currency") or ""
     fx = fx_rate(fin_ccy, ccy)          # 財報幣別 → 報價幣別(例:TSM 財報 TWD、股價 USD)
     annual = statements(t, False, fx)
