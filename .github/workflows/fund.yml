@@ -42,7 +42,7 @@ jobs:
   plan:
     if: inputs.only == ''
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 200   # 補抓前可能要先等
     outputs:
       shards: ${{ steps.p.outputs.shards }}
       market: ${{ steps.p.outputs.market }}

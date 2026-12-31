@@ -902,7 +902,7 @@ def universe_us():
     return out
 
 
-FRESH_H = 6     # 幾小時內抓到的算這一輪的新資料
+FRESH_H = 12    # 幾小時內抓到的算這一輪的新資料
 
 
 def ages():
@@ -921,7 +921,10 @@ def behind(items, A):
     return [x for x in items if x["s"] in A and A[x["s"]][2] > FRESH_H]
 
 
-def plan(n, market, retry=False):
+WAIT = {1: (0, 60), 2: (45, 90), 3: (120, 180)}   # 第幾次補抓前先等幾分鐘:只有少數沒抓到時、大半都沒抓到時(整批被擋通常要過幾小時才解除)
+
+
+def plan(n, market, retry=0):
     """排出這次要抓的清單,分成 n 份;寫 data/universe.json,並把 matrix 寫進 GITHUB_OUTPUT。retry 只排上一輪沒抓到的,一份少放幾檔,換機器再試。"""
     rows = read_list()
     uni = list(rows)   # 自選清單一律抓(不分市場)
@@ -943,7 +946,9 @@ def plan(n, market, retry=False):
     A = ages(); mk = {"us": ("美股",), "tw": ("台股",)}.get(market, ("美股", "台股"))
     lost = [{"s": s, "n": nm} for s, (m, nm, h) in A.items() if s not in seen and m in mk and h > 72]; items += lost   # 網站上有、但清單來源漏掉的,也要更新
     if lost: print(f"[stock] 清單漏掉、網站上已有的 {len(lost)} 檔一起抓:{' '.join(x['s'] for x in lost[:20])}", flush=True)
-    if retry: items = behind(items, A); n = min(n, -(-len(items) // 40))
+    if retry:
+        items = behind(items, A); n = min(n, -(-len(items) // 40)); w = WAIT[min(retry, 3)][len(items) > 1000] if items else 0
+        if w: print(f"[stock] 還有 {len(items)} 檔,先等 {w} 分鐘再補抓", flush=True); time.sleep(w * 60)
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "universe.json").write_text(json.dumps({"market": market, "n": n, "items": items}, ensure_ascii=False), encoding="utf-8")
     print(f"[stock] 這次共 {len(items)} 檔,分成 {n} 份", flush=True)
@@ -1114,7 +1119,7 @@ def main():
     if (OUT / "universe.json").exists():
         EXCH.update({x["s"]: x["x"] for x in json.loads((OUT / "universe.json").read_text(encoding="utf-8"))["items"] if x.get("x")})
     if a.plan:
-        return plan(a.plan, a.market, a.retry > 0)
+        return plan(a.plan, a.market, a.retry)
     if a.left:
         return left(a.retry, a.market)
     if a.merge:
