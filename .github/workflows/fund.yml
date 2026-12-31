@@ -1,12 +1,13 @@
 name: 基本面
-run-name: 基本面 ${{ inputs.only || inputs.market }}
+run-name: 基本面 ${{ inputs.only || inputs.market }} ${{ inputs.retry != '' && inputs.retry != '0' && format('補抓 {0}', inputs.retry) || '' }}
 
-# 財報、估值倍數、市場預估、月營收、個股新聞。分 20 份平行抓，抓不到的沿用上一版。
+# 財報、估值倍數、市場預估、月營收、個股新聞。分 20 份平行抓，抓不到的沿用上一版，並自動換機器補抓，最多三次。
 on:
   workflow_dispatch:
     inputs:
       market: { type: choice, options: [all, tw, us], default: all }
       only: { description: "只重抓這幾檔，例：NVDA, 2330.TW", default: "" }
+      retry: { description: "第幾次補抓，系統自己填；1 以上只抓還沒更新的", default: "0" }
   schedule:
     - cron: "10 10 * * 1-5"   # 台股
     - cron: "10 23 * * 1-5"   # 美股
@@ -51,15 +52,16 @@ jobs:
       - uses: actions/cache/restore@v4
         with: { path: stock/data, key: "stock-out-${{ github.run_id }}", restore-keys: stock-out- }
       - id: p
-        env: { M: "${{ inputs.market }}" }
+        env: { M: "${{ inputs.market }}", R: "${{ inputs.retry }}" }
         run: |
           case "${{ github.event.schedule }}" in "10 10 * * 1-5") M=tw;; "10 23 * * 1-5") M=us;; esac
-          echo "market=${M:-all}" >> "$GITHUB_OUTPUT"; python pipeline/stock.py --plan 20 --market "${M:-all}"
+          echo "market=${M:-all}" >> "$GITHUB_OUTPUT"; python pipeline/stock.py --plan 20 --market "${M:-all}" --retry "${R:-0}"
       - uses: actions/upload-artifact@v4
         with: { name: universe, path: stock/data/universe.json, retention-days: 2 }
 
   shard:
     needs: plan
+    if: needs.plan.outputs.shards != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 170
     strategy:
@@ -87,7 +89,7 @@ jobs:
 
   merge:
     needs: [plan, shard]
-    if: always() && needs.plan.result == 'success'
+    if: always() && needs.plan.result == 'success' && needs.plan.outputs.shards != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -97,8 +99,16 @@ jobs:
         with: { path: stock/data, key: "stock-out-${{ github.run_id }}", restore-keys: stock-out- }
       - uses: actions/download-artifact@v4
         with: { pattern: "shard-*", path: stock/data, merge-multiple: true }
+      - uses: actions/download-artifact@v4
+        with: { name: universe, path: stock/data }
       - run: python pipeline/stock.py --merge && du -sh stock/data
+      - id: l
+        env: { R: "${{ inputs.retry }}" }
+        run: python pipeline/stock.py --left --retry "${R:-0}"; rm -f stock/data/universe.json
       - uses: actions/cache/save@v4
         with: { path: stock/data, key: "stock-out-${{ github.run_id }}" }
       - env: { GH_TOKEN: "${{ github.token }}" }
         run: gh workflow run daily.yml --ref "${{ github.ref_name }}" -f market=build
+      - if: steps.l.outputs.go == '1'
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh workflow run fund.yml --ref "${{ github.ref_name }}" -f market="${{ needs.plan.outputs.market }}" -f retry="${{ steps.l.outputs.next }}"

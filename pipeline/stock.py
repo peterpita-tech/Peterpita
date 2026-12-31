@@ -902,8 +902,27 @@ def universe_us():
     return out
 
 
-def plan(n, market):
-    """排出這次要抓的清單,分成 n 份;寫 data/universe.json,並把 matrix 寫進 GITHUB_OUTPUT。"""
+FRESH_H = 6     # 幾小時內抓到的算這一輪的新資料
+
+
+def ages():
+    """網站上每檔的市場、名稱、更新到現在幾小時"""
+    out, now = {}, dt.datetime.now(TW).replace(tzinfo=None)
+    for f in OUT.glob("*.json"):
+        if f.name in ("index.json", "universe.json"): continue
+        try:
+            d = json.loads(f.read_text(encoding="utf-8")); out[d["symbol"]] = (d["mkt"], d.get("name"), (now - dt.datetime.strptime(d["updated"][:16], "%Y-%m-%d %H:%M")).total_seconds() / 3600)
+        except Exception: pass  # noqa: BLE001
+    return out
+
+
+def behind(items, A):
+    """清單裡網站上已經有、但這一輪沒抓到新資料的"""
+    return [x for x in items if x["s"] in A and A[x["s"]][2] > FRESH_H]
+
+
+def plan(n, market, retry=False):
+    """排出這次要抓的清單,分成 n 份;寫 data/universe.json,並把 matrix 寫進 GITHUB_OUTPUT。retry 只排上一輪沒抓到的,一份少放幾檔,換機器再試。"""
     rows = read_list()
     uni = list(rows)   # 自選清單一律抓(不分市場)
     if market in ("us", "all"):
@@ -921,6 +940,10 @@ def plan(n, market):
         if s not in seen:
             seen.add(s)
             items.append({"s": s, "n": nm, **({"x": EXCH[s]} if s in EXCH else {})})
+    A = ages(); mk = {"us": ("美股",), "tw": ("台股",)}.get(market, ("美股", "台股"))
+    lost = [{"s": s, "n": nm} for s, (m, nm, h) in A.items() if s not in seen and m in mk and h > 72]; items += lost   # 網站上有、但清單來源漏掉的,也要更新
+    if lost: print(f"[stock] 清單漏掉、網站上已有的 {len(lost)} 檔一起抓:{' '.join(x['s'] for x in lost[:20])}", flush=True)
+    if retry: items = behind(items, A); n = min(n, -(-len(items) // 40))
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "universe.json").write_text(json.dumps({"market": market, "n": n, "items": items}, ensure_ascii=False), encoding="utf-8")
     print(f"[stock] 這次共 {len(items)} 檔,分成 {n} 份", flush=True)
@@ -1064,6 +1087,16 @@ def merge(keep_watch):
     return tick
 
 
+def left(retry, market):
+    """合併後看還有幾檔沒抓到新資料,寫進 GITHUB_OUTPUT;超過 10 檔、補抓未滿 3 次就再排一輪"""
+    try: L = behind(json.loads((OUT / "universe.json").read_text(encoding="utf-8"))["items"], ages())
+    except Exception as e: print(f"::warning::看不出哪些沒抓到:{e}", flush=True); L = []  # noqa: BLE001
+    go = len(L) > 10 and retry < 3; print(f"[stock] 這一輪還有 {len(L)} 檔沒抓到新資料,已補抓 {retry} 次,{'再補一輪' if go else '不再補'}:{' '.join(x['s'] for x in L[:40])}", flush=True)
+    if len(L) > 10 and not go: print(f"::warning::補抓 3 次後仍有 {len(L)} 檔沿用舊資料", flush=True)
+    if os.environ.get("GITHUB_OUTPUT"):
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f: f.write(f"go={'1' if go else ''}\nnext={retry + 1}\n")
+
+
 def main():
     global WORKERS, STREAK_STOP
     ap = argparse.ArgumentParser()
@@ -1072,6 +1105,8 @@ def main():
     ap.add_argument("--plan", type=int, default=0, help="排全市場清單並分成 N 份")
     ap.add_argument("--market", default="all", choices=("all", "us", "tw"))
     ap.add_argument("--shard", default="", help="i/N:抓 universe.json 的第 i 份")
+    ap.add_argument("--retry", type=int, default=0, help="第幾次補抓,只排還沒更新的")
+    ap.add_argument("--left", action="store_true", help="合併後看要不要再補抓")
     ap.add_argument("--merge", action="store_true", help="整理 data/ 成 index.json(同業重算)")
     a = ap.parse_args()
     rows = read_list()
@@ -1079,7 +1114,9 @@ def main():
     if (OUT / "universe.json").exists():
         EXCH.update({x["s"]: x["x"] for x in json.loads((OUT / "universe.json").read_text(encoding="utf-8"))["items"] if x.get("x")})
     if a.plan:
-        return plan(a.plan, a.market)
+        return plan(a.plan, a.market, a.retry > 0)
+    if a.left:
+        return left(a.retry, a.market)
     if a.merge:
         merge(rows)
         if dumps:
@@ -1087,7 +1124,7 @@ def main():
         return
     if a.shard:
         i, n = (int(x) for x in a.shard.split("/"))
-        uni = json.loads((OUT / "universe.json").read_text(encoding="utf-8"))["items"]
+        uni = json.loads((OUT / "universe.json").read_text(encoding="utf-8")); n = uni.get("n") or n; uni = uni["items"]   # 補抓時份數較少,以清單寫的為準
         mine = [x for k, x in enumerate(uni) if k % n == i]
         names = {x["s"]: x["n"] for x in mine} | {s: nm for s, nm in rows if nm}
         ok, fail = run_list([x["s"] for x in mine], names, dumps)

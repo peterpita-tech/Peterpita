@@ -200,6 +200,8 @@ def main():
         w = rows[-1]; VR.append({**{k: w[k] for k in ("s", "c", "k", "i", "cap", "pe", "fp", "pb")}, "ev": ev, "ps": ps, "fn": a / v["n"] if v and v["n"] else None})
     if len(rows) < MIN["stock"]: raise SystemExit(f"::error::個股只有 {len(rows)} 檔（缺 {len(bad)}），不發布")
     meta["parts"]["stock"] = {"date": ix["updated"][:10], "time": ix["updated"], "n": len(rows)}
+    old_ = sum((files[r["s"]][1].get("up") or "")[:10] < (dt.date.today() - dt.timedelta(4)).isoformat() for r in rows)
+    if old_ >= 20: warn.append(f"有 {old_} 檔個股的財報與預估超過 4 天沒有更新")
 
     # ---- 只有價格的標的：台股 ETF、基準 ETF 與自行新增的代號
     have = {r["s"] for r in rows}; NM = {**P.names(), **P.extra(), "SPY": "SPDR 標普 500 ETF"}; ex = 0
