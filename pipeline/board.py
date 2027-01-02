@@ -28,7 +28,7 @@ from common import NEWS  # noqa: E402
 
 UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"}
 TODAY = dt.date.today()
-VER = 2      # 解析方式改了就加一，下一輪會全部重抓
+VER = 3      # 解析方式改了就加一，下一輪會全部重抓
 EVERY = {"cot": 6, "ff": 1, "tw": 12, "ct": 12, "cal": 24, "mv": 6}      # 幾小時抓一次
 
 
@@ -122,7 +122,7 @@ def ff(_):
         px = {k: v[max(q for q in v if q <= day)] for k, v in S.items() if any(q <= day for q in v)}; e = eff[max(q for q in eff if q <= day)] if any(q <= day for q in eff) else None; mt = [d for d in fomc_all if d >= day]; return {d: (s, z) for d, s, z in implied(mt, px, e, fomc_all)}
     cur = at(asof); s, e = cur[first]; tgt = eff[max(eff)]
     def prob(day):
-        z = at(day).get(first) if day else None; return None if not z else {str(k): v for k, v in split(z[1] - z[0]).items()}
+        z = at(day).get(first) if day else None; return None if not z else {str(k): v for k, v in split(z[1] - s).items()}   # 一律和現在的利率比，中間開過會也不會混進去
     back = lambda n: max((q for q in days if q <= asof - dt.timedelta(n)), default=None)
     return {"up": asof.isoformat(), "eff": tgt, "next": first.isoformat(), "p": prob(asof), "h": [["前一交易日", prob(days[-2])], ["一週前", prob(back(7))], ["一個月前", prob(back(30))]], "path": [[d.isoformat(), round(z, 3)] for d, (_, z) in cur.items()]}
 
@@ -277,7 +277,7 @@ SKIP = ("DFEDTAR", "IORB", "DPRIME", "SOFR30", "SOFR90", "WALCL_")
 def mv(_):
     I = json.loads((NEWS / "fred/i.json").read_text(encoding="utf-8"))["s"]; out = []
     for k, n, cat, u, f, *_x in I:
-        if f not in ("日", "週") or k.startswith(SKIP): continue
+        if f not in ("日", "週") or cat == "美債" or k.startswith(SKIP): continue
         R = [x for x in local(k) if x[0] >= (TODAY - dt.timedelta(800)).isoformat()]; w = 5 if f == "日" else 1
         if len(R) < 60 or (TODAY - dt.date.fromisoformat(R[-1][0])).days > 14: continue
         v = [x[1] for x in R]; pct = u not in ("%", "百分點", "口") and k != "WEI" and min(v) > max(v) * .25; D = [(v[i] / v[i - w] - 1) * 100 if pct else v[i] - v[i - w] for i in range(w, len(v))]; m = sum(D) / len(D); sd = (sum((x - m) ** 2 for x in D) / (len(D) - 1)) ** .5

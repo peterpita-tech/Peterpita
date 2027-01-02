@@ -14,6 +14,8 @@ from . import fetchers
 
 _LISTS = """
 [利率]
+FEDTARMD|聯準會點陣圖：年底利率中位數|%
+THREEFYTP2|2 年期美債期限溢酬（Kim-Wright）|%
 DTB3|3 個月國庫券（次級市場）|%
 DTB6|6 個月國庫券（次級市場）|%
 DTB1YR|1 年國庫券（次級市場）|%
@@ -38,6 +40,8 @@ OBMMIC30YF|30 年房貸利率（Optimal Blue 日資料）|%
 TERMCBCCALLNS|信用卡利率|%
 TERMCBAUTO48NS|48 個月新車貸款利率|%
 [通膨]
+EXPINF5YR|5 年期預期通膨（克里夫蘭 Fed）|%
+EXPINF2YR|2 年期預期通膨（克里夫蘭 Fed）|%
 CPIUFDSL|CPI：食品|指數
 CUSR0000SAF11|CPI：在家飲食|指數
 CUSR0000SEFV|CPI：外食|指數
@@ -375,6 +379,7 @@ PBEEFUSDM|牛肉|美分
 GASDESW|美國柴油零售價|美元
 DJFUELUSGULF|航空燃油（美灣）|美元
 [財政]
+WMTSECL1|紐約聯準會替外國官方保管的美債|百萬美元
 MTSDS133FMS|聯邦月度盈餘 / 赤字|百萬美元
 MTSR133FMS|聯邦月度收入|百萬美元
 MTSO133FMS|聯邦月度支出|百萬美元
