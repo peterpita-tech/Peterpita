@@ -139,7 +139,7 @@ async function stage(box){await load('parts3d.js');if(!S&&!bad){try{cv=document.
   if(bad){box.insertAdjacentHTML('afterbegin','<p class="nogl">這個瀏覽器沒有開啟 3D 繪圖（WebGL），零件與公司清單仍可使用。</p>');return null}box.prepend(cv);theme();return S}
 const theme=()=>{if(!S)return;const l=root.dataset.theme==='light';S.palette(l?{c0:'#a9b2ba',c1:'#eaecee',d0:'#26272a',d1:'#46484d'}:{c0:'#1b1c1e',c1:'#3b3d41',d0:'#1f2022',d1:'#414347'})};
 const run=f=>{cancelAnimationFrame(raf);loop=f;last=0;const tick=t=>{if(loop!==f)return;raf=requestAnimationFrame(tick);if(document.hidden)return;const dt=last?Math.min(.05,(t-last)/1000):.016;if(f(dt,t)===false)return;
-  /* 跑不動時先降解析度，再停掉背景波動 */if(last){const g=t-last;slow=slow*.94+g*.06;if(++cnt>50&&slow>42&&!S.eco){S.eco=1;S.o.lite=true;S.resize(S.W,S.H,1);cnt=0;slow=20}else if(cnt>90&&slow>60&&S.eco===1)S.eco=2}last=t};raf=requestAnimationFrame(tick)};
+  /* 跑不動時先降解析度，再停掉背景波動 */if(last){const g=t-last;slow=slow*.94+g*.06;if(++cnt>50&&slow>42&&!S.eco){S.eco=1;S.o.lite=true;S.resize(S.W,S.H,1);S.render();cnt=0;slow=20}else if(cnt>90&&slow>60&&S.eco===1)S.eco=2}last=t};raf=requestAnimationFrame(tick)};
 const stop=()=>{cancelAnimationFrame(raf);loop=null};
 /* 指標拖曳旋轉；左右拖才旋轉，手機上下滑保留給捲動 */
 function drag(el,on){let p=null,mv=0;el.addEventListener('pointerdown',e=>{if(e.button||e.target.closest('a,button,input'))return;p=[e.clientX,e.clientY];mv=0;if(S){S.held=true;S.vy=0}el.setPointerCapture?.(e.pointerId);el.classList.add('grab')});
