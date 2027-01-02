@@ -8,7 +8,7 @@ on:
     - cron: "41 */3 * * *"
   push:
     branches: [main, "claude/relaxed-wozniak-nvxtgu"]
-    paths: ["pipeline/news.py", "pipeline/mops.py", "pipeline/board.py", "pipeline/bond.py", "pipeline/macro/**", ".github/workflows/hourly.yml"]
+    paths: ["pipeline/news.py", "pipeline/mops.py", "pipeline/board.py", "pipeline/bond.py", "pipeline/robot.py", "pipeline/macro/**", ".github/workflows/hourly.yml"]
 
 permissions:
   contents: read
@@ -39,6 +39,10 @@ jobs:
         continue-on-error: true
         timeout-minutes: 6
         run: python pipeline/bond.py
+      - name: 人形機器人動態
+        continue-on-error: true
+        timeout-minutes: 8
+        run: python pipeline/robot.py
       - name: 重大訊息
         id: m
         continue-on-error: true

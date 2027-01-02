@@ -1,9 +1,10 @@
 """第一步：把每個節點、每種材質的網格合併，寫成 /tmp/robot_raw.bin 給 simplify.mjs"""
 import json,os,sys;sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 import bpy;bpy.ops.wm.read_factory_settings(use_empty=True)
-import numpy as np,look,robot
+import numpy as np,look,importlib
+mod=importlib.import_module(os.environ.get('MODEL','robot'))
 from kit import *
-robot.build();look.finish();dg=bpy.context.evaluated_depsgraph_get();G=[];buf=b''
+mod.build();look.finish();dg=bpy.context.evaluated_depsgraph_get();G=[];buf=b''
 for n in NODES:
     by={}
     for o in n.obs:by.setdefault(o['mat'],[]).append(o)
@@ -17,4 +18,4 @@ for n in NODES:
         P=np.concatenate(P);N=np.concatenate(N);P=P[:,[0,2,1]]*[1,1,-1];N=N[:,[0,2,1]]*[1,1,-1]
         K=np.hstack([np.round(P*20000),np.round(N*60)]).astype('i4');_,a,inv=np.unique(K,axis=0,return_index=True,return_inverse=True)
         v=np.hstack([P[a],N[a]]).astype('f4');i=inv.reshape(-1).astype('u4');G.append(dict(node=n.i,mat=m,v=len(v),i=len(i),o=len(buf)));buf+=v.tobytes()+i.tobytes()
-json.dump(dict(nodes=[dict(part=n.part,ex=n.ex,win=n.win,parent=n.parent.i if n.parent else -1) for n in NODES],g=G),open('/tmp/robot_raw.json','w'));open('/tmp/robot_raw.bin','wb').write(buf);print(len(G),sum(g['i'] for g in G)//3)
+json.dump(dict(bones=getattr(mod,'BONES',None),sp=getattr(mod,'SP',None),nodes=[dict(bone=getattr(n,'bone',None),part=n.part,ex=n.ex,win=n.win,parent=n.parent.i if n.parent else -1) for n in NODES],g=G),open('/tmp/robot_raw.json','w'));open('/tmp/robot_raw.bin','wb').write(buf);print(len(G),sum(g['i'] for g in G)//3)
