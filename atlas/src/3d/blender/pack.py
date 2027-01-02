@@ -9,5 +9,5 @@ for g in J['g']:
     n=np.round(v[:,3:]*127).astype('i4')
     buf+=split(zz(d.T.reshape(-1)),2)+n.T.astype('i1').tobytes()+np.round(np.concatenate([a,c])*255).astype('u1').tobytes()
     f=i.reshape(-1).astype('i4');buf+=split(zz(np.diff(f,prepend=0)),3);H.append([g['node'],g['mat'],g['v'],g['i'],*[round(float(x),5) for x in lo],round(sc,6)])
-head=json.dumps(dict(n=[[x['part'],x['ex'],x['win'],x['parent']] for x in J['nodes']],g=H),separators=(',',':')).encode();raw=len(head).to_bytes(4,'little')+head+buf;z=gzip.compress(raw,9,mtime=0)
-out=os.path.join(os.path.dirname(os.path.abspath(__file__)),'../../../robot3d.js');open(out,'w').write("(window.EA3D_BIN=window.EA3D_BIN||{}).robot='"+base64.b64encode(z).decode()+"';\n");print(len(raw)//1024,'KB →',len(z)//1024,'KB')
+head=json.dumps(dict(**(dict(b=J['bones'],sp=J['sp']) if J.get('bones') else {}),n=[[x['part'],x['ex'],x['win'],x['parent']]+([x['bone']] if x.get('bone') else []) for x in J['nodes']],g=H),separators=(',',':')).encode();raw=len(head).to_bytes(4,'little')+head+buf;z=gzip.compress(raw,9,mtime=0)
+N_=os.environ.get('MODEL','robot');out=os.path.join(os.path.dirname(os.path.abspath(__file__)),f'../../../{N_}3d.js');open(out,'w').write(f"(window.EA3D_BIN=window.EA3D_BIN||{{}}).{N_}='"+base64.b64encode(z).decode()+"';\n");print(len(raw)//1024,'KB →',len(z)//1024,'KB')

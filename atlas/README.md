@@ -35,6 +35,7 @@
   - 計算失敗時沿用網站上一版，並在資料狀態頁註明。
 - `mkt.js`、`mkt.py`：大盤策略（`#/strategy/market`）與景氣與利率（`#/macro/rates`）。總經燈號的門檻在 `mkt.js` 的 `env()`，兩個總經頁共用。勝率、每次結果與淨值是固定檔 `src/mkt.json`（2026/12/24 計算）；五盞燈、目前成立的訊號、持股比重每次組站時重算。景氣分數取自國發會開放資料。
 - `board.js`、`pipeline/board.py`：總經儀表板（`#/macro`）。期貨部位、升降息機率、六國比較、公布日程、一週變動與景氣燈號，每小時檢查一次，各來源自己有更新間隔，抓不到就沿用上次。版面設定存在瀏覽器 `ea:bd`。
+- `hum3.js`、`src/3d/models5.js`、`hand3d.js`：人形機器人專頁的 3D 動畫。走路的機器人沿用 `robot3d.js` 的網格，在瀏覽器裡依關節切開再綁骨架；旋轉與線性致動器、身高比較的人偶由程式產生；靈巧手用 Blender 建模（`src/3d/blender/hand.py`，`MODEL=hand bash build.sh`）。會動的模型在設定裡回傳 `tick(秒, 拆開程度)` 與 `live:true`。
 - `hum.js`、`hum_d.js`、`pipeline/robot.py`：人形機器人專頁（`#/robot`，分總覽、`/models`、`/cost`、`/supply`、`/tech`、`/market`）。機型規格、重要進展、零件單價與出貨是人工整理的 `hum_d.js`，每筆都有來源網址，官網沒寫的欄位留空；最新動態、論文、開放模型與論文篇數由 `robot.py` 抓，只存標題、日期與連結。頁面元件的屬性一律用 `data-h*`，避開全站共用的點擊處理。
 - `ust.js`、`pipeline/bond.py`：美債儀表板（`#/macro/ust`）。分總覽、殖利率、政策、增長、通膨、供需六頁，圖表清單在 `CH`，四類因素燈號在 `facts()`，警戒線在 `WL()`。FRED 沒有的資料由 `bond.py` 每小時檢查，各來源自己有更新間隔，序列存成 `data/fred/<代號>.json`（分類「美債」），表格在 `data/bond.json`。來源抓不到就沿用上次。全站共用的點擊處理會用到 `data-c`、`data-s` 等屬性，這一頁一律用 `data-u*`。
   - 資金與風險偏好兩盞燈每天都會變，`mkt.js` 的 `hold()` 要求同一狀態連續 5 個交易日才換燈。擁擠後的統計是固定檔 `src/cot.json`（`tools/bt_cot.py`）。資料過期的警示規則在 `board.js` 的 `stale()`。
